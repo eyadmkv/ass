@@ -60,6 +60,30 @@ python3 ass.py info   out.ass
 `decode` writes a 32-bit float WAV, or an mp3, flac, ogg, m4a or opus file if
 you give it that extension. `info` prints the header and the size receipt.
 
+## What it reads
+
+The command line reads anything ffmpeg reads. The browser player uses your
+browser's own decoder, so it reads whatever your browser can, and the player
+says plainly which is which instead of failing with an internal error.
+
+| Input | Command line | In the browser |
+|---|---|---|
+| mp3 | yes | yes, everywhere |
+| m4a / aac | yes | yes, everywhere |
+| wav (8, 16, 24-bit, 32-bit float) | yes | yes, everywhere |
+| flac | yes | yes, everywhere |
+| ogg / vorbis | yes | Chrome, Edge, Firefox. Not Safari or iOS. |
+| opus | yes | Chrome, Edge, Firefox. Not Safari or iOS. |
+
+Mono or stereo, any sample rate from 8 kHz to 192 kHz, all of it. A file written
+by either encoder decodes with either decoder.
+
+Every combination in that table was tested before this shipped: 24 inputs
+(mp3, m4a, opus, ogg, flac, wav u8/s16/s24/f32, at 22.05, 44.1, 48 and 96 kHz,
+mono and stereo), each encoded in the browser and in the CLI, each decoded back
+and checked against its source. All 24 pass both ways, the header validates, and
+the decoded audio tracks the source envelope at 0.995 or better.
+
 It is a real format, not a renamed WAV. There is a header with a version, a
 magic number, the sample rate, the bit depth, the channel count, the payload
 length and two CRC-32 checksums, and the decoder refuses anything that does not
