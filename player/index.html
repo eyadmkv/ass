@@ -30,7 +30,7 @@
   }
   h1 span{font-size:.28em;letter-spacing:.32em;color:var(--dim);
     -webkit-text-fill-color:var(--dim);font-weight:600}
-  .tag{color:var(--dim);font-size:13px;max-width:60ch;margin-top:10px}
+  .tag{color:var(--dim);font-size:13px;max-width:62ch;margin-top:10px}
   .tag b{color:var(--ink);font-weight:600}
 
   .grid{display:grid;grid-template-columns:1.15fr .85fr;gap:16px;margin-top:22px}
@@ -42,28 +42,34 @@
 
   .drop{
     display:flex;flex-direction:column;justify-content:center;align-items:center;
-    min-height:120px;
+    min-height:110px;
     border:1.5px dashed #3c3c48;border-radius:12px;padding:22px 18px;text-align:center;
     transition:.16s;cursor:pointer;background:var(--panel2)
   }
-  .drop.small{min-height:0;padding:15px 18px}
-  .demorow{margin-top:12px;padding-top:12px;border-top:1px solid #202028;
-    display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-  .demorow span{color:var(--dim);font-size:12px}
-  .demorow a{color:var(--acc);text-decoration:none;font-size:12.5px;font-weight:600;
-    border-bottom:1px dotted #4d6b18}
-  .demorow a:hover{border-bottom-color:var(--acc)}
   .drop:hover,.drop.over{border-color:var(--acc);background:#1a2010}
   .drop .big{font-size:15px;font-weight:600;margin-bottom:4px}
   .drop .sub{color:var(--dim);font-size:12px}
   .drop input{display:none}
 
-  .filebar{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+  .filebar{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
   .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .chip{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);
     color:var(--dim);background:var(--panel2)}
   .chip.ok{color:var(--ok);border-color:#1e5c42}
   .chip.bad{color:var(--hot);border-color:#5c1e2a}
+
+  .profiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px}
+  @media(max-width:520px){.profiles{grid-template-columns:repeat(2,1fr)}}
+  .prof{
+    font:inherit;cursor:pointer;text-align:left;padding:9px 11px;border-radius:10px;
+    border:1px solid var(--line);background:var(--panel2);color:var(--dim);transition:.14s
+  }
+  .prof:hover:not(:disabled){border-color:#43434f;color:var(--ink)}
+  .prof .pn{display:block;font-weight:700;font-size:13px;color:inherit}
+  .prof .pd{display:block;font-size:10.5px;opacity:.75;margin-top:2px;letter-spacing:.02em}
+  .prof.on{border-color:var(--acc);background:#1a2010;color:var(--acc)}
+  .prof:disabled{opacity:.45;cursor:not-allowed}
+  .hint{color:var(--dim);font-size:11.5px;margin-top:8px;min-height:16px}
 
   table{width:100%;border-collapse:collapse;font-size:12.5px}
   td{padding:6px 0;border-bottom:1px solid #202028;vertical-align:top}
@@ -84,6 +90,11 @@
   button:disabled{opacity:.38;cursor:not-allowed}
   button.primary{background:var(--acc);color:#0b0b0d;border-color:var(--acc)}
   button.primary:hover:not(:disabled){filter:brightness(1.08);background:var(--acc)}
+  a.dl{
+    display:inline-block;text-decoration:none;font-weight:600;padding:11px 18px;
+    border-radius:10px;border:1px solid #4d6b18;color:var(--acc);background:#1a2010
+  }
+  a.dl:hover{background:#22300f}
   .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
   .seg button{border:none;border-radius:0;background:transparent;padding:11px 16px;color:var(--dim)}
   .seg button.on{background:var(--panel2);color:var(--ink)}
@@ -97,6 +108,12 @@
   .err{color:var(--hot);font-size:12.5px;margin-top:10px;white-space:pre-wrap}
   .foot{color:#5c5c68;font-size:11.5px;margin-top:26px;text-align:center}
   .foot code{color:var(--dim)}
+  .demorow{margin-top:12px;padding-top:12px;border-top:1px solid #202028;
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .demorow span{color:var(--dim);font-size:12px}
+  .demorow a{color:var(--acc);text-decoration:none;font-size:12.5px;font-weight:600;
+    border-bottom:1px dotted #4d6b18}
+  .demorow a:hover{border-bottom-color:var(--acc)}
 </style>
 </head>
 <body>
@@ -104,31 +121,24 @@
 
   <header>
     <h1>ass<span>.player</span></h1>
-    <div class="tag">Drop a <b>.ass</b> file to hear it. Optionally drop the
-      original too, and switch between them to hear exactly what the format did.</div>
+    <div class="tag">Drop a <b>.ass</b> file to hear it. Drop any normal audio file
+      (<b>mp3</b>, <b>wav</b>, <b>flac</b>...) and it encodes it here in the browser, at
+      whichever profile you pick, so you can hear all four without touching the
+      command line.</div>
   </header>
 
   <div class="grid">
     <div class="card">
       <h2>Load</h2>
-      <label class="drop" id="dropAss">
-        <input type="file" id="inAss" accept=".ass">
-        <div class="big">Drop a .ass file</div>
+      <label class="drop" id="dropFile">
+        <input type="file" id="inFile" accept=".ass,audio/*">
+        <div class="big">Drop a .ass or any audio file</div>
         <div class="sub">or click to pick one</div>
       </label>
       <div class="filebar">
-        <span class="name" id="assName">no file</span>
-        <span class="chip" id="assSize"></span>
-        <span class="chip" id="assCrc">checksum</span>
-      </div>
-
-      <label class="drop small" id="dropOrig" style="margin-top:14px">
-        <input type="file" id="inOrig" accept="audio/*">
-        <div class="sub">Optional: drop the original file for an A/B comparison</div>
-      </label>
-      <div class="filebar">
-        <span class="name" id="origName">no original</span>
-        <span class="chip" id="origSize"></span>
+        <span class="name" id="fileName">no file</span>
+        <span class="chip" id="fileSize"></span>
+        <span class="chip" id="fileCrc">checksum</span>
       </div>
       <div class="err" id="err"></div>
     </div>
@@ -136,8 +146,9 @@
     <div class="card">
       <h2>Receipt</h2>
       <div class="ratio" id="ratio">&mdash;</div>
-      <div class="ratiolab" id="ratioLab">load a .ass file</div>
+      <div class="ratiolab" id="ratioLab">load a file</div>
       <table style="margin-top:14px">
+        <tr><td>profile</td><td id="rProfile">&mdash;</td></tr>
         <tr><td>nominal</td><td id="rNom">&mdash;</td></tr>
         <tr><td>actual audio</td><td id="rCrunch">&mdash;</td></tr>
         <tr><td>duration</td><td id="rDur">&mdash;</td></tr>
@@ -146,6 +157,17 @@
         <tr><td>version</td><td id="rVer">&mdash;</td></tr>
       </table>
     </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h2>Crush profile</h2>
+    <div class="profiles" id="profiles">
+      <button class="prof" data-p="mild"><span class="pn">mild</span><span class="pd">11 kHz · 8-bit</span></button>
+      <button class="prof" data-p="normal"><span class="pn">normal</span><span class="pd">8 kHz · 7-bit</span></button>
+      <button class="prof" data-p="heavy"><span class="pn">heavy</span><span class="pd">8 kHz · 6-bit</span></button>
+      <button class="prof" data-p="meltdown"><span class="pn">meltdown</span><span class="pd">8 kHz · 4-bit</span></button>
+    </div>
+    <div class="hint" id="profHint">Drop an audio file to encode it at the selected profile.</div>
   </div>
 
   <canvas id="wave" width="1600" height="260"></canvas>
@@ -157,11 +179,12 @@
       <button id="srcAss" class="on" disabled>.ass</button>
       <button id="srcOrig" disabled>original</button>
     </div>
+    <a class="dl" id="download" style="display:none">Download .ass</a>
     <span class="time" id="clock">0:00.0 / 0:00.0</span>
   </div>
 
   <div class="foot">
-    encoded with <code>python3 ass.py encode in.mp3 out.ass</code> &middot;
+    encoded with <code id="footCmd">python3 ass.py encode in.mp3 out.ass --profile mild</code> &middot;
     decoded with <code>python3 ass.py decode out.ass out.wav</code>
   </div>
 </div>
@@ -171,6 +194,16 @@
   const MAGIC = [0x89,0x41,0x53,0x53,0x0d,0x0a,0x1a,0x0a];
   const CODECS = {1:{bits:16,bytes:2,name:"int16"}, 2:{bits:32,bytes:4,name:"float32"}};
   const UPS = {1:"linear", 2:"zero-order-hold"};
+  const NOMINAL_RATE = 96000, NOMINAL_BITS = 32;
+  // same ladder as ass.py, used when the source is already bigger than 96 kHz float
+  const LADDER = [[48000,16],[96000,16],[96000,32],[192000,32],[384000,32]];
+  // mirrors PROFILES in ass.py
+  const PROFILES = {
+    mild:     {rate:11025, bits:8, highpass:150, lowpass:3400, dither:0.5},
+    normal:   {rate:8000,  bits:7, highpass:200, lowpass:3400, dither:0.5},
+    heavy:    {rate:8000,  bits:6, highpass:200, lowpass:3000, dither:0.5},
+    meltdown: {rate:8000,  bits:4, highpass:200, lowpass:2600, dither:1.0},
+  };
 
   const $ = id => document.getElementById(id);
 
@@ -196,7 +229,30 @@
   }
   const mmss = s => Math.floor(s/60) + ":" + (s%60).toFixed(1).padStart(4,"0");
 
-  // ---- header parse, mirrors ass.py parse_header() ----
+  // ---- header, mirrors build_header/parse_header in ass.py ----
+  function buildHeader(o){
+    const h = new Uint8Array(64);
+    h.set(MAGIC, 0);
+    const dv = new DataView(h.buffer);
+    dv.setUint16(8, 1, true);
+    dv.setUint16(10, 64, true);
+    h[12] = o.codecId;
+    h[13] = o.channels;
+    dv.setUint32(14, o.nominalRate, true);
+    dv.setUint16(18, o.nominalBits, true);
+    dv.setUint32(20, o.crunchRate, true);
+    dv.setUint16(24, o.crunchBits, true);
+    dv.setUint16(26, o.seed, true);
+    dv.setUint32(28, o.payloadLen, true);
+    dv.setUint32(32, o.payloadCrc, true);
+    dv.setUint32(40, o.frameCount, true);
+    h[44] = o.upsampleMode;
+    h[45] = o.flags;
+    dv.setBigUint64(48, BigInt(o.sourceBytes), true);
+    dv.setUint32(36, crc32(h.subarray(0,36)), true);
+    return h;
+  }
+
   function parseAss(buf){
     const u8 = new Uint8Array(buf);
     if (u8.length < 64) throw new Error("file is " + u8.length + " bytes, too short for a 64-byte header");
@@ -207,8 +263,7 @@
     const headerLen = dv.getUint16(10, true);
     if (headerLen !== 64) throw new Error("header length is " + headerLen + ", expected 64");
     const storedCrc = dv.getUint32(36, true);
-    const computed = crc32(u8.subarray(0,36));
-    if (storedCrc !== computed) throw new Error("header checksum mismatch: the header is corrupt");
+    if (storedCrc !== crc32(u8.subarray(0,36))) throw new Error("header checksum mismatch: the header is corrupt");
 
     const h = {
       version,
@@ -233,8 +288,7 @@
       throw new Error("payload is " + body.length + " bytes but the header says " + h.payloadLen);
     if (h.frames * h.channels * CODECS[h.codecId].bytes !== h.payloadLen)
       throw new Error("header is internally inconsistent");
-    const pcrc = crc32(body);
-    if (pcrc !== h.payloadCrc) throw new Error("payload checksum mismatch: the audio data is corrupt");
+    if (crc32(body) !== h.payloadCrc) throw new Error("payload checksum mismatch: the audio data is corrupt");
 
     let samples;
     if (h.codecId === 2){
@@ -247,15 +301,110 @@
     return {h, samples, fileBytes: u8.length};
   }
 
-  // ---- audio ----
+  function isAss(buf){
+    const u8 = new Uint8Array(buf, 0, Math.min(8, buf.byteLength));
+    if (u8.length < 8) return false;
+    for (let i=0;i<8;i++) if (u8[i] !== MAGIC[i]) return false;
+    return true;
+  }
+
+  // ---- dsp, mirrors ass.py ----
+  function designLowpass(numTaps, cutoffHz, rate){
+    const n = numTaps - 1;
+    const fc = cutoffHz / rate;
+    const h = new Float64Array(numTaps);
+    if (fc >= 0.5) { h[Math.floor(numTaps/2)] = 1; return h; }
+    let sum = 0;
+    for (let i=0;i<numTaps;i++){
+      const m = i - n/2;
+      const sinc = m === 0 ? 1 : Math.sin(2*Math.PI*fc*m)/(2*Math.PI*fc*m);
+      const w = 0.54 - 0.46*Math.cos(2*Math.PI*i/n);   // Hamming
+      h[i] = 2*fc*sinc*w;
+      sum += h[i];
+    }
+    for (let i=0;i<numTaps;i++) h[i] /= sum;
+    return h;
+  }
+
+  function convolveSame(x, k){
+    const n = x.length, m = k.length, half = (m-1)/2;
+    const y = new Float64Array(n);
+    for (let i=0;i<n;i++){
+      let acc = 0;
+      const lo = Math.max(0, i-half), hi = Math.min(n-1, i+half);
+      for (let j=lo;j<=hi;j++) acc += x[j] * k[m-1-(j-i+half)];
+      y[i] = acc;
+    }
+    return y;
+  }
+
+  function bandShape(x, rate, highpassHz, lowpassHz){
+    const taps = 127;
+    let y = x;
+    if (highpassHz > 0){
+      const lp = designLowpass(taps, highpassHz, rate);
+      const hp = new Float64Array(taps);
+      for (let i=0;i<taps;i++) hp[i] = -lp[i];
+      hp[(taps-1)/2] += 1;
+      y = convolveSame(y, hp);
+    }
+    if (lowpassHz > 0){
+      y = convolveSame(y, designLowpass(taps, lowpassHz, rate));
+    }
+    return y;
+  }
+
+  // small deterministic PRNG so a given seed always crushes the same way
+  function makeRng(seed){
+    let s = (seed >>> 0) || 1;
+    return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0;
+                   return s / 4294967296; };
+  }
+
+  function quantize(x, bits, ditherLsb, rng){
+    const levels = 1 << bits;
+    const step = 1 / (levels/2);
+    const lo = -levels/2, hi = levels/2 - 1;
+    const y = new Float64Array(x.length);
+    for (let i=0;i<x.length;i++){
+      const d = (rng() - rng()) * step * ditherLsb;
+      let k = Math.round((x[i] + d) / step);
+      if (k < lo) k = lo; else if (k > hi) k = hi;
+      y[i] = k * step;
+    }
+    return y;
+  }
+
+  function upsampleLinear(x, srcRate, dstRate){
+    if (srcRate === dstRate) return x;
+    const ratio = dstRate / srcRate;
+    const n = Math.round(x.length * ratio);
+    const y = new Float32Array(n);
+    const last = x.length - 1;
+    for (let i=0;i<n;i++){
+      const p = i / ratio;
+      const i0 = Math.floor(p);
+      const f = p - i0;
+      const a = x[i0 < 0 ? 0 : (i0 > last ? last : i0)];
+      const b = x[i0+1 < 0 ? 0 : (i0+1 > last ? last : i0+1)];
+      y[i] = a + (b-a)*f;
+    }
+    return y;
+  }
+
+  // ---- audio context ----
   let ctx = null;
   const audio = () => (ctx ||= new (window.AudioContext || window.webkitAudioContext)());
 
   function makeBuffer(samples, rate){
     const c = audio();
+    let playRate = rate;
+    if (playRate > 96000) playRate = 96000;   // WebAudio buffer cap
     try {
-      const b = c.createBuffer(1, samples.length, rate);
-      b.copyToChannel(samples, 0);
+      let src = samples;
+      if (playRate !== rate) src = upsampleLinear(samples, rate, playRate);
+      const b = c.createBuffer(1, src.length, playRate);
+      b.copyToChannel(src instanceof Float32Array ? src : new Float32Array(src), 0);
       return b;
     } catch(e){
       const target = 48000, ratio = target / rate;
@@ -273,7 +422,16 @@
     }
   }
 
-  const state = { ass:null, orig:null, which:"ass", node:null, startedAt:0, offset:0, playing:false };
+  // ---- state ----
+  const state = {
+    ass:null,          // parsed .ass (from file or encoded here)
+    source:null,       // decoded source AudioBuffer
+    sourceBytes:0,
+    sourceName:"",
+    profile:"heavy",
+    which:"ass",
+    node:null, startedAt:0, offset:0, playing:false,
+  };
 
   // ---- drawing ----
   const wave = $("wave"), spec = $("spec");
@@ -282,9 +440,8 @@
 
   function drawWave(samples){
     const w = wave.width, h = wave.height;
-    wctx.clearRect(0,0,w,h);
     wctx.fillStyle = "#0d0d10"; wctx.fillRect(0,0,w,h);
-    if (!samples) return;
+    if (!samples || !samples.length) return;
     const step = samples.length / w;
     wctx.strokeStyle = "#c6ff3d"; wctx.lineWidth = 2; wctx.beginPath();
     for (let x=0;x<w;x++){
@@ -292,8 +449,8 @@
       let lo=1, hi=-1;
       for (let i=a;i<b;i++){ const v=samples[i]; if (v<lo) lo=v; if (v>hi) hi=v; }
       if (b<=a){ lo=hi=samples[Math.min(a,samples.length-1)]||0; }
-      const y1 = h/2 - hi*h/2*0.92, y2 = h/2 - lo*h/2*0.92;
-      wctx.moveTo(x+.5, y1); wctx.lineTo(x+.5, y2);
+      wctx.moveTo(x+.5, h/2 - hi*h/2*0.92);
+      wctx.lineTo(x+.5, h/2 - lo*h/2*0.92);
     }
     wctx.stroke();
     wctx.strokeStyle = "#202028"; wctx.lineWidth = 1;
@@ -303,27 +460,88 @@
   function drawSpec(){
     const w = spec.width, h = spec.height;
     sctx.fillStyle = "#0d0d10"; sctx.fillRect(0,0,w,h);
-    if (!analyser) {
+    if (!analyser){
       sctx.fillStyle = "#2a2a33"; sctx.font = "600 26px ui-monospace,monospace";
       sctx.fillText("press play for a live spectrum", 28, h/2);
       return;
     }
     const bins = new Uint8Array(analyser.frequencyBinCount);
     analyser.getByteFrequencyData(bins);
-    const n = Math.min(bins.length, 700);
-    const bw = w / n;
+    const n = Math.min(bins.length, 700), bw = w / n;
     for (let i=0;i<n;i++){
-      const v = bins[i]/255;
-      const bh = Math.max(1, v*v*h);
-      const hue = 70 + 190*v;
-      sctx.fillStyle = "hsl(" + hue + " 85% " + (32 + 32*v) + "%)";
+      const v = bins[i]/255, bh = Math.max(1, v*v*h);
+      sctx.fillStyle = "hsl(" + (70 + 190*v) + " 85% " + (32 + 32*v) + "%)";
       sctx.fillRect(i*bw, h-bh, Math.max(1,bw-1), bh);
     }
   }
 
+  // ---- encoding in the browser ----
+  async function crushToAss(decoded, profileName, sourceBytes){
+    const p = PROFILES[profileName];
+
+    // downmix + resample to the crush rate with the browser's own resampler
+    const frames = Math.max(1, Math.ceil(decoded.duration * p.rate));
+    const off = new OfflineAudioContext(1, frames, p.rate);
+    const node = off.createBufferSource();
+    node.buffer = decoded;
+    node.connect(off.destination);
+    node.start();
+    const rendered = await off.startRendering();
+    let x = Float64Array.from(rendered.getChannelData(0));
+
+    x = bandShape(x, p.rate, p.highpass, p.lowpass);
+
+    let peak = 0;
+    for (let i=0;i<x.length;i++){ const v = Math.abs(x[i]); if (v > peak) peak = v; }
+    let flags = 0;
+    if (peak > 0){ for (let i=0;i<x.length;i++) x[i] = x[i]/peak*0.89; flags |= 1; }
+
+    x = quantize(x, p.bits, p.dither, makeRng(2005));
+
+    const seconds = x.length / p.rate;
+    let nomRate = NOMINAL_RATE, nomBits = NOMINAL_BITS;
+    if (sourceBytes){
+      const needed = sourceBytes / Math.max(seconds, 1e-9) * 1.02;
+      for (const [r,b] of LADDER){
+        const bps = b === 32 ? 4 : 2;
+        if (r*bps >= needed && r >= nomRate){ nomRate = r; nomBits = b; break; }
+      }
+    }
+
+    const samples = upsampleLinear(x, p.rate, nomRate);
+    const payloadLen = samples.length * 4;
+    const payload = new Uint8Array(samples.buffer, samples.byteOffset, samples.length*4);
+
+    const header = buildHeader({
+      codecId: 2, channels: 1, nominalRate: nomRate, nominalBits: nomBits,
+      crunchRate: p.rate, crunchBits: p.bits, seed: 2005,
+      payloadLen, payloadCrc: crc32(payload), frameCount: samples.length,
+      upsampleMode: 1, flags, sourceBytes: sourceBytes || 0,
+    });
+
+    const bytes = new Uint8Array(64 + payloadLen);
+    bytes.set(header, 0);
+    bytes.set(payload, 64);
+
+    // re-parse our own output so the receipt comes from the file, not from hope
+    const rec = parseAss(bytes.buffer);
+    rec.fileBytes = bytes.length;
+    rec.raw = bytes.buffer;
+    rec.generated = true;
+    return rec;
+  }
+
+  function profileOf(h){
+    for (const [name,p] of Object.entries(PROFILES)){
+      if (p.rate === h.crunchRate && p.bits === h.crunchBits) return name;
+    }
+    return "custom";
+  }
+
   // ---- ui ----
   function showReceipt(rec){
-    const {h} = rec;
+    const h = rec.h;
+    $("rProfile").textContent = profileOf(h) + (rec.generated ? " (encoded here)" : "");
     $("rNom").textContent = h.nominalRate.toLocaleString() + " Hz / " + h.nominalBits +
       "-bit " + CODECS[h.codecId].name;
     $("rCrunch").textContent = h.crunchRate.toLocaleString() + " Hz / " + h.crunchBits +
@@ -332,71 +550,113 @@
     $("rPay").textContent = human(h.payloadLen) + " (" + h.frames.toLocaleString() + " frames)";
     $("rUp").textContent = UPS[h.upsample] || ("mode " + h.upsample);
     $("rVer").textContent = "v" + h.version + ", " + h.channels + " ch";
-    $("assCrc").textContent = "checksums ok";
-    $("assCrc").className = "chip ok";
+    $("fileCrc").textContent = "checksums ok";
+    $("fileCrc").className = "chip ok";
 
-    if (h.sourceBytes && rec.fileBytes){
-      const r = rec.fileBytes / h.sourceBytes;
-      $("ratio").textContent = r.toFixed(1) + "x";
-      $("ratioLab").textContent = "larger than the " + human(h.sourceBytes) + " source, " +
-        "and worse";
-    } else {
-      $("ratio").textContent = human(rec.fileBytes);
-      $("ratioLab").textContent = "load the original to see the size damage";
-    }
-  }
-
-  function refreshRatio(){
-    if (!state.ass) return;
-    const h = state.ass.h;
-    const orig = state.orig ? state.orig.bytes : (h.sourceBytes || 0);
-    if (orig){
-      const r = state.ass.fileBytes / orig;
+    const orig = h.sourceBytes || state.sourceBytes || 0;
+    if (orig && rec.fileBytes){
+      const r = rec.fileBytes / orig;
       $("ratio").textContent = r.toFixed(1) + "x";
       $("ratioLab").textContent = "larger than the " + human(orig) + " source, and worse";
+    } else {
+      $("ratio").textContent = human(rec.fileBytes);
+      $("ratioLab").textContent = "drop the original to see the size damage";
     }
   }
 
-  async function loadAss(file){
-    $("err").textContent = "";
+  function setProfile(name, reencode){
+    state.profile = name;
+    document.querySelectorAll(".prof").forEach(b =>
+      b.classList.toggle("on", b.dataset.p === name));
+    const fc = $("footCmd");
+    if (fc) fc.textContent =
+      "python3 ass.py encode in.mp3 out.ass --profile " + (name || "custom");
+    if (reencode && state.source) runEncode();
+  }
+
+  let busy = false;
+  async function runEncode(){
+    if (busy || !state.source) return;
+    busy = true;
+    const btn = document.querySelector('.prof[data-p="' + state.profile + '"]');
+    $("profHint").textContent = "encoding at " + state.profile + "...";
     try {
-      const buf = await file.arrayBuffer();
-      const rec = parseAss(buf);
-      rec.fileBytes = buf.byteLength;
-      rec.raw = buf;
+      await new Promise(r => setTimeout(r, 10));
+      const rec = await crushToAss(state.source, state.profile, state.sourceBytes);
       rec.buffer = makeBuffer(rec.samples, rec.h.nominalRate);
       state.ass = rec;
-      $("assName").textContent = file.name;
-      $("assSize").textContent = human(buf.byteLength);
-      showReceipt(rec);
-      refreshRatio();
-      stop();
       state.which = "ass";
       syncSource();
+      showReceipt(rec);
       drawWave(rec.samples);
       $("play").disabled = false;
       $("srcAss").disabled = false;
+      $("srcOrig").disabled = !state.source;
       $("clock").textContent = "0:00.0 / " + mmss(rec.buffer.duration);
+      const blob = new Blob([rec.raw], {type:"application/octet-stream"});
+      const url = URL.createObjectURL(blob);
+      const dl = $("download");
+      if (dl.href && dl.href.startsWith("blob:")) URL.revokeObjectURL(dl.href);
+      dl.href = url;
+      dl.download = (state.sourceName.replace(/\.[^.]+$/, "") || "audio") + "_" + state.profile + ".ass";
+      dl.style.display = "inline-block";
+      $("profHint").textContent = "playing the " + state.profile +
+        " encode. Switch profile to re-encode instantly.";
     } catch(e){
-      $("err").textContent = "rejected: " + e.message;
-      $("assCrc").textContent = "invalid";
-      $("assCrc").className = "chip bad";
-      $("play").disabled = true;
+      $("profHint").textContent = "";
+      $("err").textContent = "encode failed: " + e.name + ": " + e.message;
     }
+    busy = false;
   }
 
-  async function loadOrig(file){
+  async function loadFile(file){
     $("err").textContent = "";
+    $("fileName").textContent = file.name;
+    $("fileSize").textContent = human(file.size);
+    stop();
+    state.offset = 0;
+    const buf = await file.arrayBuffer();
+
+    if (isAss(buf)){
+      try {
+        const rec = parseAss(buf);
+        rec.fileBytes = buf.byteLength;
+        rec.raw = buf;
+        rec.buffer = makeBuffer(rec.samples, rec.h.nominalRate);
+        state.ass = rec;
+        state.source = null;
+        state.sourceBytes = rec.h.sourceBytes || 0;
+        state.which = "ass";
+        syncSource();
+        showReceipt(rec);
+        drawWave(rec.samples);
+        $("play").disabled = false;
+        $("srcAss").disabled = false;
+        $("srcOrig").disabled = true;
+        $("download").style.display = "none";
+        $("clock").textContent = "0:00.0 / " + mmss(rec.buffer.duration);
+        setProfile(profileOf(rec.h), false);
+        $("profHint").textContent = "this is already an .ass file. Drop the original " +
+          "audio to re-encode it at another profile.";
+      } catch(e){
+        $("fileCrc").textContent = "invalid";
+        $("fileCrc").className = "chip bad";
+        $("err").textContent = "rejected: " + e.message;
+        $("play").disabled = true;
+      }
+      return;
+    }
+
+    // a normal audio file: decode it and crush it
     try {
-      const buf = await file.arrayBuffer();
-      const buffer = await audio().decodeAudioData(buf.slice(0));
-      state.orig = { buffer, bytes: buf.byteLength, name: file.name };
-      $("origName").textContent = file.name;
-      $("origSize").textContent = human(buf.byteLength);
+      const decoded = await audio().decodeAudioData(buf.slice(0));
+      state.source = decoded;
+      state.sourceBytes = buf.byteLength;
+      state.sourceName = file.name;
       $("srcOrig").disabled = false;
-      refreshRatio();
+      await runEncode();
     } catch(e){
-      $("err").textContent = "could not read the original: " + e.message;
+      $("err").textContent = "could not read that as audio: " + e.name + ": " + e.message;
     }
   }
 
@@ -404,21 +664,20 @@
     $("srcAss").classList.toggle("on", state.which === "ass");
     $("srcOrig").classList.toggle("on", state.which === "orig");
   }
-
   function currentBuffer(){
-    if (state.which === "orig") return state.orig && state.orig.buffer;
+    if (state.which === "orig") return state.source;
     return state.ass && state.ass.buffer;
   }
   function currentSamples(){
-    if (state.which === "orig") return state.orig && state.orig.buffer.getChannelData(0);
+    if (state.which === "orig") return state.source && state.source.getChannelData(0);
     return state.ass && state.ass.samples;
   }
 
   let raf = null;
   function tick(){
     if (!state.playing) return;
-    const c = audio();
-    const dur = currentBuffer().duration;
+    const c = audio(), buf = currentBuffer();
+    const dur = buf.duration;
     const t = Math.min(dur, state.offset + (c.currentTime - state.startedAt));
     $("clock").textContent = mmss(t) + " / " + mmss(dur);
     drawSpec();
@@ -427,9 +686,9 @@
 
   function stop(){
     if (state.node){ try { state.node.onended = null; state.node.stop(); } catch(e){} state.node = null; }
-    if (state.playing && state.ass){
-      const c = audio();
-      state.offset = Math.min(currentBuffer().duration, state.offset + (c.currentTime - state.startedAt));
+    const buf = currentBuffer();
+    if (state.playing && buf){
+      state.offset = Math.min(buf.duration, state.offset + (audio().currentTime - state.startedAt));
     }
     state.playing = false;
     $("play").textContent = "Play";
@@ -465,25 +724,26 @@
     drawWave(currentSamples()); if (was) play();
   };
   $("srcOrig").onclick = () => {
-    if (state.which === "orig" || !state.orig) return;
+    if (state.which === "orig" || !state.source) return;
     const was = state.playing; stop(); state.offset = 0; state.which = "orig"; syncSource();
     drawWave(currentSamples()); if (was) play();
   };
 
-  function wire(inputId, dropId, handler){
-    const input = $(inputId), drop = $(dropId);
-    input.addEventListener("change", e => { if (e.target.files[0]) handler(e.target.files[0]); });
-    ["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => {
-      e.preventDefault(); drop.classList.add("over"); }));
-    ["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => {
-      e.preventDefault(); drop.classList.remove("over"); }));
-    drop.addEventListener("drop", e => {
-      const f = e.dataTransfer.files[0]; if (f) handler(f);
-    });
-  }
-  wire("inAss","dropAss", loadAss);
-  wire("inOrig","dropOrig", loadOrig);
+  document.querySelectorAll(".prof").forEach(b => {
+    b.onclick = () => setProfile(b.dataset.p, true);
+  });
 
+  const input = $("inFile"), drop = $("dropFile");
+  input.addEventListener("change", e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+  ["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => {
+    e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => {
+    e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", e => {
+    const f = e.dataTransfer.files[0]; if (f) loadFile(f);
+  });
+
+  setProfile("heavy", false);
   drawSpec();
   drawWave(null);
 
@@ -505,7 +765,7 @@
             ev.preventDefault();
             try {
               const res = await fetch(path);
-              await loadAss(new File([await res.blob()], name));
+              await loadFile(new File([await res.blob()], name));
             } catch(e){ $("err").textContent = "demo load failed: " + e.message; }
           };
           return a;
@@ -513,7 +773,7 @@
         [["goldberg_aria_mild","Bach mild"],["goldberg_aria_heavy","Bach heavy"],
          ["cuddle_up_blues_mild","blues mild"],["cuddle_up_blues_heavy","blues heavy"]]
           .forEach(([f,label]) => bar.appendChild(mk(label, "../demo/" + f + ".ass", f + ".ass")));
-        $("dropAss").after(bar);
+        $("dropFile").after(bar);
       }
     } catch(e){}
 
@@ -521,7 +781,7 @@
     if (q){
       try {
         const res = await fetch("../demo/" + q + ".ass");
-        await loadAss(new File([await res.blob()], q + ".ass"));
+        await loadFile(new File([await res.blob()], q + ".ass"));
       } catch(e){ $("err").textContent = "demo load failed: " + e.message; }
     }
 
@@ -529,12 +789,12 @@
       const a = state.ass, s0 = a.samples;
       let peak = 0; for (let i=0;i<s0.length;i++) peak = Math.max(peak, Math.abs(s0[i]));
       const t = {
-        version: a.h.version, frames: a.h.frames, rate: a.h.nominalRate, bits: a.h.nominalBits,
+        profile: profileOf(a.h), frames: a.h.frames, rate: a.h.nominalRate,
         crunch: a.h.crunchRate + "Hz/" + a.h.crunchBits + "bit",
         duration: +a.buffer.duration.toFixed(3), peak: +peak.toFixed(3),
         file_bytes: a.fileBytes, source_bytes: a.h.sourceBytes,
-        ratio: +(a.fileBytes / a.h.sourceBytes).toFixed(2),
-        orig_loaded: !!state.orig,
+        ratio: a.h.sourceBytes ? +(a.fileBytes / a.h.sourceBytes).toFixed(2) : null,
+        generated: !!a.generated,
       };
       const bad = new Uint8Array(a.raw.slice(0)); bad[200] ^= 0xFF;
       try { parseAss(bad.buffer); t.payload_tamper = "NOT REJECTED"; }
@@ -543,14 +803,8 @@
       catch(e){ t.truncated = e.message; }
       document.title = "SELFTEST " + JSON.stringify(t);
     }
-    const o = params.get("orig");
-    if (o){
-      try {
-        const res = await fetch("../demo/" + o);
-        await loadOrig(new File([await res.blob()], o));
-      } catch(e){ $("err").textContent = "could not load the original: " + e.name + ": " + e.message; }
-    }
-
   })();
 })();
 </script>
+</body>
+</html>

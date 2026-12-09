@@ -12,13 +12,34 @@ in     song.mp3                                   235.8 kB  0:10.00
 out    song.ass                                     3.7 MB  0:10.00
 ratio  15.90x larger than the source
 nominal 96000 Hz / 32-bit float mono, uncompressed = 375.0 kB/s
-crunch  normal: 8000 Hz / 7-bit dithered mono, 200-3400 Hz band
+crunch  heavy: 8000 Hz / 6-bit dithered mono, 200-3000 Hz band
 ```
 
-It is a real format, not a renamed WAV. There is a header with a version, a
-magic number, the sample rate, the bit depth, the channel count, the payload
-length and two CRC-32 checksums, and the decoder refuses anything that does not
-add up. The full layout and the degradation chain are in [SPEC.md](SPEC.md).
+## Profiles
+
+How hard it crushes is a choice, not a default. Pick one with `--profile`:
+
+| Profile | Setting | Sounds like | Still recognisable |
+|---|---|---|---|
+| `mild` | 11025 Hz, 8-bit, 150-3400 Hz | a bad phone call you can still enjoy | 0.89 / 0.95 |
+| `normal` | 8000 Hz, 7-bit, 200-3400 Hz | a 2005 ringtone | 0.78 / 0.92 |
+| `heavy` | 8000 Hz, 6-bit, 200-3000 Hz | the same ringtone through a wall | 0.74 / 0.89 |
+| `meltdown` | 8000 Hz, 4-bit, 200-2600 Hz | a fax machine remembering a song | 0.49 / 0.82 |
+
+```
+python3 ass.py encode in.mp3 out.ass --profile mild
+python3 ass.py encode in.mp3 out.ass --profile heavy
+```
+
+The last column is the correlation of log-magnitude spectra against the source
+between 80 and 3400 Hz, a rough "can you still tell what this is" score: solo
+piano first (the hard case, wide dynamic range), then a 1922 blues record (the
+easy case, steady level and a beat). 1.0 would be untouched. `meltdown` is
+there for the joke and it shows.
+
+Any individual knob overrides the profile: `--bits`, `--rate`, `--highpass`,
+`--lowpass`, `--dither`. Halving the dither from the textbook 1 LSB to 0.5 LSB
+is what buys back the music at every depth without losing the grit.
 
 ## Install
 
@@ -37,36 +58,23 @@ python3 ass.py info   out.ass
 ```
 
 `decode` writes a 32-bit float WAV, or an mp3, flac, ogg, m4a or opus file if
-you give it that extension.
+you give it that extension. `info` prints the header and the size receipt.
 
-### Profiles
-
-The format has four settings, because one person's "crunchy" is another
-person's "unlistenable".
-
-| Profile | What it is | Sounds like |
-|---|---|---|
-| `mild` | 11025 Hz, 8-bit | a bad phone call you can still enjoy |
-| `normal` | 8000 Hz, 7-bit | a 2005 ringtone |
-| `heavy` | 8000 Hz, 6-bit | the same ringtone through a wall |
-| `meltdown` | 8000 Hz, 4-bit | a fax machine remembering a song |
-
-```
-python3 ass.py encode in.mp3 out.ass --profile mild
-python3 ass.py encode in.mp3 out.ass --profile heavy
-```
-
-Any individual setting can be overridden: `--bits`, `--rate`, `--highpass`,
-`--lowpass`, `--dither`. Try `--bits 5` if you want to find the edge.
+It is a real format, not a renamed WAV. There is a header with a version, a
+magic number, the sample rate, the bit depth, the channel count, the payload
+length and two CRC-32 checksums, and the decoder refuses anything that does not
+add up. The full layout and the degradation chain are in [SPEC.md](SPEC.md).
 
 ## The player
 
-`player/index.html` is a single-file web player for `.ass` files. Drop a file on
-it and it plays. Drop the original too and it will A/B them and show you exactly
-how much bigger the `.ass` got.
+`player/index.html` is a single-file web player with a built-in encoder. Drop a
+`.ass` file on it and it plays. Drop a normal audio file (mp3, wav, flac) and it
+crushes it right there in the browser, so you can hear all four profiles without
+touching the command line. Switching profile re-encodes instantly, and the
+**Download .ass** button gives you the real file to keep.
 
 It parses and checksums the header itself, so it rejects a corrupt file the same
-way the CLI does.
+way the CLI does. Drop the original alongside the encode and it A/Bs them.
 
 ```
 cd ass-format
@@ -77,9 +85,14 @@ Then open <http://localhost:8000/player/>. The bundled demos load with one click
 when it is served this way. Opening `player/index.html` directly still works for
 your own files.
 
+The browser encoder follows the same chain as the Python one and writes the same
+container, byte for byte in layout. It uses its own small PRNG for the dither, so
+a file encoded in the browser is not bit-identical to one encoded from the CLI at
+the same settings, but either decoder reads both.
+
 ## Demo audio
 
-Both sources are free to share. Encoded with the two ends of the range so you can
+Both sources are free to share. Encoded at the two ends of the range so you can
 hear the difference between them.
 
 | Source | Original | `mild` .ass | `heavy` .ass | Ratio |
@@ -94,17 +107,26 @@ hear the difference between them.
   domain (recorded 1922, protection ended under the Music Modernization Act).
   Source: <https://archive.org/details/loc-jukebox-189525-cuddle-up-blues>
 
-Both demo clips are 10 seconds, re-encoded at 192 kbps mono/stereo MP3 so the
-"before" file is a normal, honest listening copy.
-
-`demo/listen/` holds the same four files as mp3, so you can play them anywhere
-without the decoder.
+Both demo clips are 10 seconds, re-encoded at 192 kbps MP3 so the "before" file
+is a normal, honest listening copy. `demo/listen/` holds the four encodes as mp3
+so you can play them anywhere without the decoder.
 
 Regenerate them all with:
 
 ```
 ./demo/make-demos.sh
 ```
+
+## Why the file is bigger
+
+The payload is stored at 96 kHz, 32-bit float, mono, uncompressed: 384,000 bytes
+per second. A 192 kbps MP3 carries 24,000. So the file spends 16 times the space
+on a signal whose real content is 8 kHz at 6 to 8 bits. Every byte of that
+payload is audio the decoder reads and plays, interpolated up from a signal
+twelve times smaller. It is not padding.
+
+If a source is already huge, the encoder climbs a ladder (48 kHz/16 up to
+384 kHz/32) until the output genuinely beats it.
 
 ## Why 8 kHz
 

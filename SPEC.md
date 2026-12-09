@@ -128,6 +128,12 @@ the 80 to 3400 Hz band as a rough "can you still tell what this is" score:
 Solo piano with a wide dynamic range is the hard case. Anything with a beat and
 a steady level survives better.
 
+The browser player in `player/` carries the same four profiles and the same
+chain, so a file it writes is readable by this decoder and vice versa. It uses
+its own small PRNG for the dither, so `dither_seed` records the intent rather
+than a bit-exact reproduction: two encoders given the same seed produce
+different noise, both valid.
+
 ## 6. Commands
 
 ```
