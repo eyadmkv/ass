@@ -121,10 +121,20 @@
   .load-stage{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .load-pct{font-family:var(--font-mono);font-variant-numeric:tabular-nums;
     color:var(--ink);flex:0 0 auto}
-  .bar{height:3px;border-radius:2px;background:var(--surface-3);overflow:hidden}
+  .bar{position:relative;height:3px;border-radius:2px;background:var(--surface-3);
+    overflow:hidden}
   .bar i{display:block;height:100%;width:100%;background:var(--accent);
     transform:scaleX(0);transform-origin:left center;
     transition:transform var(--t-slow) var(--ease-out)}
+  /* only for a step that genuinely has no percentage to show: a moving segment,
+     never a number that pretends to know */
+  .bar b{position:absolute;top:0;bottom:0;left:0;width:32%;border-radius:2px;
+    background:var(--accent);animation:slide 1.15s var(--ease) infinite}
+  .bar b[hidden]{display:none}
+  .bar i[hidden]{display:none}
+  @keyframes slide{from{transform:translateX(-110%)}to{transform:translateX(330%)}}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);
+    white-space:nowrap}
   @keyframes in{from{opacity:0}to{opacity:1}}
 
   /* ---- transport ---- */
@@ -310,13 +320,14 @@
       <canvas id="wave" width="1600" height="260" tabindex="0" role="slider"
         aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"
         aria-valuetext="nothing loaded"></canvas>
-      <div class="load" id="load" hidden aria-live="polite">
+      <div class="load" id="load" hidden>
         <div class="load-in">
           <div class="load-top">
             <span class="load-stage" id="loadStage">working</span>
             <span class="load-pct" id="loadPct">0%</span>
           </div>
-          <div class="bar"><i id="loadBar"></i></div>
+          <div class="bar"><i id="loadBar"></i><b id="loadInd" hidden></b></div>
+          <span class="sr" id="loadAnn" aria-live="polite"></span>
         </div>
       </div>
     </div>
@@ -437,7 +448,7 @@
     return h;
   }
 
-  function parseAss(buf){
+  function parseAss(buf, pre){
     const u8 = new Uint8Array(buf);
     if (u8.length < 64) throw new Error("file is " + u8.length + " bytes, too short for a 64-byte header");
     for (let i=0;i<8;i++) if (u8[i] !== MAGIC[i]) throw new Error("not an .ass file (bad magic bytes)");
@@ -472,7 +483,8 @@
       throw new Error("payload is " + body.length + " bytes but the header says " + h.payloadLen);
     if (h.frames * h.channels * CODECS[h.codecId].bytes !== h.payloadLen)
       throw new Error("header is internally inconsistent");
-    if (crc32(body) !== h.payloadCrc) throw new Error("payload checksum mismatch: the audio data is corrupt");
+    const bodyCrc = (pre && typeof pre.payloadCrc === "number") ? pre.payloadCrc : crc32(body);
+    if (bodyCrc !== h.payloadCrc) throw new Error("payload checksum mismatch: the audio data is corrupt");
 
     let samples;
     if (h.codecId === 2){
@@ -688,6 +700,59 @@
 
   // let the browser paint between heavy steps instead of freezing the tab
   const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+
+  // read the file in chunks so the bar can count the bytes as they arrive
+  async function readFileProg(file, onP){
+    if (file.stream && typeof file.stream === "function"){
+      const reader = file.stream().getReader();
+      const chunks = [];
+      let got = 0;
+      for (;;){
+        const step = await reader.read();
+        if (step.done) break;
+        chunks.push(step.value);
+        got += step.value.length;
+        if (onP) onP(Math.min(1, got / Math.max(1, file.size)), got);
+      }
+      const out = new Uint8Array(got);
+      let off = 0;
+      for (const c of chunks){ out.set(c, off); off += c.length; }
+      return out.buffer;
+    }
+    const buf = await file.arrayBuffer();
+    if (onP) onP(1, buf.byteLength);
+    return buf;
+  }
+
+  // the same crc32 as the one in the header path, in slices, with a real percentage
+  async function crc32Async(bytes, onP){
+    let c = 0xFFFFFFFF;
+    const CHUNK = 4 << 20;
+    for (let i=0;i<bytes.length;i+=CHUNK){
+      const end = Math.min(bytes.length, i + CHUNK);
+      for (let j=i;j<end;j++) c = TBL[(c ^ bytes[j]) & 0xFF] ^ (c>>>8);
+      if (onP) onP(end / Math.max(1, bytes.length));
+      await frame();
+    }
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  // read the header, then checksum the payload in chunks, then hand the whole
+  // file to parseAss with the crc it just computed: one set of rules, no second
+  // opinion about what a valid file is.
+  async function parseAssProg(buf, onP){
+    const u8 = new Uint8Array(buf);
+    if (u8.length < 64)
+      throw new Error("file is " + u8.length + " bytes, too short for a 64-byte header");
+    for (let i=0;i<8;i++)
+      if (u8[i] !== MAGIC[i]) throw new Error("not an .ass file (bad magic bytes)");
+    const dv = new DataView(buf);
+    const headerLen = dv.getUint16(10, true);
+    const payloadLen = dv.getUint32(28, true);
+    const body = u8.subarray(headerLen);
+    const crc = await crc32Async(body, f => { if (onP) onP(f, payloadLen); });
+    return parseAss(buf, {payloadCrc: crc});
+  }
 
   // ---- drawing ----
   const wave = $("wave");
@@ -940,20 +1005,41 @@
     document.querySelectorAll(".prof").forEach(b => { b.disabled = !on; });
   }
 
-  // ---- loading state: the page must never look frozen ----
+  // ---- loading state: the page must never look frozen, and never lie ----
+  // One bar for the whole drop-to-play path. A step that can count its own work
+  // reports a real percentage; a step that cannot (the browser's decoder) says so
+  // and gets the moving segment instead of a made-up number.
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
   let lastStage = "";
   function progress(p, stage){
     const el = $("load");
     if (el.hidden) el.hidden = false;
-    if (stage && stage !== lastStage){ $("loadStage").textContent = stage; lastStage = stage; }
-    const pct = Math.max(0, Math.min(1, p || 0));
+    if (stage && stage !== lastStage){
+      $("loadStage").textContent = stage;
+      $("loadAnn").textContent = stage;
+      lastStage = stage;
+    }
+    const ind = (p === null || p === undefined);
+    $("loadInd").hidden = !ind;
+    $("loadBar").hidden = ind;
+    if (ind){ $("loadPct").textContent = ""; return; }
+    const pct = Math.max(0, Math.min(1, p));
     $("loadPct").textContent = Math.round(pct*100) + "%";
     $("loadBar").style.transform = "scaleX(" + Math.max(0.02, pct) + ")";
   }
   function progressOff(){
     $("load").hidden = true;
     lastStage = "";
+    $("loadInd").hidden = true;
+    $("loadBar").hidden = false;
     $("loadBar").style.transform = "scaleX(0)";
+    $("loadPct").textContent = "0%";
+    $("loadAnn").textContent = "";
+  }
+  function finishBusy(){
+    $("deck").classList.remove("busy");
+    setProfilesEnabled(true);
+    progressOff();
   }
 
   function setClock(t){
@@ -980,7 +1066,8 @@
     setProfilesEnabled(false);
     $("profHint").textContent = "encoding at " + state.profile + "...";
     try {
-      const rec = await crushToAss(state.source, state.profile, state.sourceBytes, progress);
+      const rec = await crushToAss(state.source, state.profile, state.sourceBytes,
+        (v, s) => progress(0.13 + v*0.87, s));
       rec.buffer = makeBuffer(rec.samples, rec.h.nominalRate);
       state.ass = rec;
       state.which = "ass";
@@ -1034,21 +1121,26 @@
     resetPlayer();
     $("deck").classList.add("busy");
     setProfilesEnabled(false);
-    progress(0.02, "reading " + human(file.size));
 
+    // 1. read the bytes, counting them
     let buf = null;
-    try { buf = await file.arrayBuffer(); }
-    catch(e){
+    progress(0.01, "reading " + human(file.size));
+    try {
+      buf = await readFileProg(file, (f, got) =>
+        progress(0.01 + f*0.12, "reading " + human(got) + " of " + human(file.size)));
+    } catch(e){
       $("err").textContent = "could not read " + file.name + ": " + e.message;
-      $("deck").classList.remove("busy"); setProfilesEnabled(true); progressOff();
+      finishBusy();
       return;
     }
 
+    // 2a. an .ass file: header, then the payload checksum, then it plays
     if (isAss(buf)){
-      progress(0.6, "validating the container");
-      await frame();
       try {
-        const rec = parseAss(buf);
+        progress(0.21, "parsing the 64-byte header");
+        await frame();
+        const rec = await parseAssProg(buf, (f, payLen) =>
+          progress(0.25 + f*0.74, "verifying the " + human(payLen) + " payload checksum"));
         rec.fileBytes = buf.byteLength;
         rec.raw = buf;
         rec.buffer = makeBuffer(rec.samples, rec.h.nominalRate);
@@ -1069,28 +1161,27 @@
         setProfile(profileOf(rec.h), false);
         $("profHint").textContent = "this is already an .ass file. Drop the original " +
           "audio to re-encode it at another profile.";
+        progress(1, "ready to play");
+        await sleep(240);
       } catch(e){
         $("fileCrc").textContent = "invalid";
         $("fileCrc").className = "chip bad";
         $("err").textContent = "rejected: " + e.message;
         $("play").disabled = true;
       }
-      $("deck").classList.remove("busy"); setProfilesEnabled(true); progressOff();
+      finishBusy();
       return;
     }
 
-    // a normal audio file: decode it and crush it
+    // 2b. a normal audio file: decode, then crush it
     const ext = ((file.name.match(/\.[^.]+$/) || [""])[0] || "").toLowerCase();
-    progress(0.06, "decoding " + (ext || "audio"));
+    progress(null, "decoding " + (ext || "audio") + " - no progress here");
     try {
       const decoded = await audio().decodeAudioData(buf.slice(0));
       state.source = decoded;
       state.sourceBytes = buf.byteLength;
       state.sourceName = file.name;
       $("srcOrig").disabled = false;
-      progressOff();
-      $("deck").classList.remove("busy");
-      setProfilesEnabled(true);
       await runEncode();
     } catch(e){
       const needsCodec = [".opus",".ogg",".oga",".webm",".mka"].includes(ext);
@@ -1099,7 +1190,7 @@
           ? "this browser has no " + ext.slice(1) + " decoder. Chrome, Edge and Firefox do; Safari and iOS do not. Convert it to m4a or mp3, or run the command line, which reads every format ffmpeg does."
           : "this browser could not decode it. mp3, m4a, wav and flac are safe everywhere; the command line reads every format ffmpeg does."
       ) + " (" + e.name + ")";
-      $("deck").classList.remove("busy"); setProfilesEnabled(true); progressOff();
+      finishBusy();
     }
   }
 
@@ -1326,7 +1417,7 @@
 
 <script>
 (() => {
-  const BUILD = "2026-12-09-2250";
+  const BUILD = "2026-12-09-2320";
   addEventListener("load", async () => {
     try{
       const r = await fetch(location.pathname + "?fresh=" + Date.now(), {cache:"no-store"});

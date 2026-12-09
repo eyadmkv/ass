@@ -115,10 +115,12 @@ track rather than to one peak. A peak envelope over a peak-normalised file is a
 solid block at any length, because every column holds a sample at full scale; RMS
 follows the music, so a three minute track still reads as a shape.
 
-Encoding a long track says what it is doing: a progress bar with the current stage
-(decode, resample, shape the band, quantise, pack, checksum) that repaints as it
-goes, so the page never looks frozen while a phone chews through a few hundred
-megabytes.
+Loading reports itself the whole way in one bar: reading the file with the bytes
+counted as they arrive, parsing the 64-byte header, verifying the payload checksum,
+then the encode stages (resample, shape the band, quantise, pack, checksum). Every
+step that can count its own work shows a real percentage. The one step that cannot,
+the browser's own decoder, says so and shows a moving segment rather than a number
+it would have to invent.
 
 It is built for a phone first: one column, 44px minimum tap targets, the profile
 buttons in a two by two grid you can hit with a thumb, and the profile, transport
