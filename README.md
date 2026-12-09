@@ -103,12 +103,32 @@ touching the command line. Switching profile re-encodes instantly, and the
 It parses and checksums the header itself, so it rejects a corrupt file the same
 way the CLI does. Drop the original alongside the encode and it A/Bs them.
 
-It is built for a phone first, because that is where you will actually open it:
-one column, 44px minimum tap targets, profile buttons you can hit with a thumb,
-and a transport bar that sticks to the bottom of the screen so Play is always
-under your thumb. The waveform and spectrum are drawn at the viewport width and
-redraw on rotation, so nothing is squashed or clipped. Checked at 360, 390, 430
-wide and at 844x390 landscape: no horizontal scroll at any of them.
+**The waveform is the scrubber.** Tap or drag anywhere on it to move through the
+track: the part you have played is drawn in the accent, the rest is grey, and the
+time sits under your thumb while you drag. A tap in the first second snaps back to
+zero, and a tap at the far right goes to the end. Underneath it is a real slider:
+`role="slider"`, `aria-valuenow` in seconds, arrows to skip 5 seconds (30 with
+shift), Home and End, space to play or pause.
+
+The waveform is drawn from the RMS of each column, scaled to the loud end of the
+track rather than to one peak. A peak envelope over a peak-normalised file is a
+solid block at any length, because every column holds a sample at full scale; RMS
+follows the music, so a three minute track still reads as a shape.
+
+Encoding a long track says what it is doing: a progress bar with the current stage
+(decode, resample, shape the band, quantise, pack, checksum) that repaints as it
+goes, so the page never looks frozen while a phone chews through a few hundred
+megabytes.
+
+It is built for a phone first: one column, 44px minimum tap targets, the profile
+buttons in a two by two grid you can hit with a thumb, and the profile, transport
+and download controls inside one panel so they read as one cluster rather than
+three rows. Checked at 360, 390 and 430 wide and at 844x390 landscape: no
+horizontal scroll at any of them.
+
+GitHub Pages serves this file with a ten minute cache, so a phone can keep running
+an older copy after a fix ships. The page checks itself on load and moves to the
+current file if what it has is stale, so a plain reload is always enough.
 
 ```
 cd ass-format

@@ -4,290 +4,374 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0b0b0d">
+<meta name="theme-color" content="#0a0a0c">
 <title>.ass player</title>
 <style>
-  /* A spec sheet for a file that survived a bad phone line.
-     Flat ground, hairline rules, one accent used as a highlighter, and mono
-     only where the value is a number. No gradients, no glow, no boxes in boxes. */
+  /* One surface for the whole player, hairlines inside it, one accent used as a
+     highlighter. Numbers are mono and tabular so they stop shifting while they run. */
   :root{
-    --ground:#0b0b0d; --surface:#131317; --surface2:#1a1a20;
-    --rule:#25252d; --rule2:#33333d;
-    --ink:#f2f2f4; --ink2:#a8a8b4; --ink3:#8b8b98;
-    --accent:#c6ff3d; --hot:#ff5d75; --ok:#3ddc97;
+    --ground:#0a0a0c; --surface:#101013; --surface-2:#16161b; --surface-3:#1d1d24;
+    --rule:#22222a; --rule-2:#31313b;
+    --ink:#f4f4f6; --ink-2:#a9a9b5; --ink-3:#7e7e8b;
+    --accent:#c6ff3d; --accent-ink:#0a0a0c; --accent-ghost:rgba(198,255,61,.22);
+    --hot:#ff6079; --ok:#3ddc97;
 
-    --font-text:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --font-sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
     --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 
-    /* one scale, five steps, nothing between them */
-    --fs-display:clamp(2.5rem,11vw,3.5rem);
-    --fs-lead:1.125rem; --fs-body:.9375rem; --fs-small:.8125rem; --fs-micro:.75rem;
+    /* one scale: 12 14 16 18 24 30, nothing invented in between */
+    --fs-12:.75rem; --fs-14:.875rem; --fs-16:1rem; --fs-18:1.125rem;
+    --fs-24:1.5rem; --fs-30:1.875rem;
 
-    --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:20px; --s-6:24px; --s-8:32px;
-    --r:4px;
-    --t-fast:140ms; --t-base:220ms;
+    --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:24px; --s8:32px; --s10:40px;
+    --r:6px; --r-lg:10px; --tap:44px; --play:56px;
+
+    --t-press:120ms; --t-state:200ms; --t-slow:320ms;
     --ease:cubic-bezier(.2,0,0,1);
-    --tap:44px;
-    --pad:var(--s-4);
+    --ease-out:cubic-bezier(.16,1,.3,1);
   }
-  *{box-sizing:border-box}
+  *,*::before,*::after{box-sizing:border-box}
   html{-webkit-text-size-adjust:100%}
   html,body{margin:0;min-height:100%}
   body{
-    background:var(--ground);
-    color:var(--ink);
-    font-family:var(--font-text);
-    font-size:var(--fs-body); line-height:1.55;
-    -webkit-font-smoothing:antialiased;
-    -webkit-tap-highlight-color:transparent;
+    background:var(--ground); color:var(--ink);
+    font-family:var(--font-sans); font-size:var(--fs-16); line-height:1.55;
+    -webkit-font-smoothing:antialiased; -webkit-tap-highlight-color:transparent;
     overflow-x:hidden;
   }
   .wrap{
-    width:100%;max-width:980px;margin:0 auto;
-    padding:var(--s-6) var(--pad) var(--s-8);
-    padding-left:max(var(--pad), env(safe-area-inset-left));
-    padding-right:max(var(--pad), env(safe-area-inset-right));
+    width:100%; max-width:880px; margin:0 auto;
+    padding:var(--s6) var(--s4) var(--s10);
+    padding-left:max(var(--s4),env(safe-area-inset-left));
+    padding-right:max(var(--s4),env(safe-area-inset-right));
   }
 
-  h1{
-    font-size:var(--fs-display);margin:0;letter-spacing:-.045em;line-height:.9;
-    font-weight:800;color:var(--ink);
-  }
-  h1 span{font-size:.3em;letter-spacing:.02em;color:var(--ink3);font-weight:600}
-  .tag{color:var(--ink2);font-size:var(--fs-body);max-width:56ch;margin-top:var(--s-3);
-    line-height:1.6}
-  .tag b{color:var(--ink);font-weight:600}
+  /* ---- masthead ---- */
+  .masthead{margin-bottom:var(--s5)}
+  h1{margin:0;font-size:clamp(1.75rem,7.5vw,2.5rem);line-height:1.05;
+    font-weight:800;letter-spacing:-.04em}
+  h1 span{font-size:.34em;font-weight:600;letter-spacing:.02em;color:var(--ink-3);
+    margin-left:.15em}
+  .lede{margin:var(--s2) 0 0;color:var(--ink-2);font-size:var(--fs-14);
+    max-width:52ch;line-height:1.6}
+  .lede b{color:var(--ink);font-weight:600}
 
-  /* sections are separated by rules, not wrapped in boxes */
-  .grid{display:grid;grid-template-columns:1fr;gap:var(--s-6);margin-top:var(--s-8);
-    align-items:start}
-  .grid > *{min-width:0}
-  @media(min-width:820px){
-    .grid{grid-template-columns:1.05fr .95fr;gap:var(--s-8)}
-    :root{--pad:var(--s-6)}
-  }
-
-  .card{padding-top:var(--s-4);border-top:1px solid var(--rule);min-width:0}
-  .card h2{margin:0 0 var(--s-3);font-size:var(--fs-small);font-weight:600;
-    color:var(--ink2);letter-spacing:0}
-  /* the one raised thing on the page: the receipt */
-  .panel{background:var(--surface);border:1px solid var(--rule);border-radius:var(--r);
-    padding:var(--s-4);border-top:1px solid var(--rule)}
-  @media(min-width:820px){.panel{padding:var(--s-5)}}
-
+  /* ---- load ---- */
   .drop{
-    display:flex;flex-direction:column;justify-content:center;align-items:center;
-    min-height:128px;padding:var(--s-5) var(--s-4);text-align:center;
-    border:1px dashed var(--rule2);border-radius:var(--r);background:var(--surface);
-    cursor:pointer;touch-action:manipulation;
-    transition:border-color var(--t-fast) var(--ease),background var(--t-fast) var(--ease);
+    display:flex;align-items:center;gap:var(--s3);
+    width:100%;min-height:64px;padding:var(--s3) var(--s4);margin:0;
+    text-align:left;cursor:pointer;
+    border:1px dashed var(--rule-2);border-radius:var(--r);background:transparent;
+    color:var(--ink-2);touch-action:manipulation;
+    transition:border-color var(--t-press) var(--ease),background var(--t-press) var(--ease),
+      color var(--t-press) var(--ease);
   }
-  .drop:active,.drop.over{border-color:var(--accent);background:var(--surface2)}
+  .drop:hover{border-color:var(--rule-2);color:var(--ink)}
+  .drop:active,.drop.over{border-color:var(--accent);color:var(--ink);
+    background:var(--surface)}
   .drop:focus-within{outline:2px solid var(--accent);outline-offset:2px}
-  .drop .big{font-size:var(--fs-lead);font-weight:600;line-height:1.35;color:var(--ink)}
-  .drop .sub{color:var(--ink3);font-size:var(--fs-small);margin-top:var(--s-1)}
+  .drop svg{width:20px;height:20px;flex:0 0 auto;fill:none;stroke:currentColor;
+    stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .drop b{display:block;color:var(--ink);font-size:var(--fs-14);font-weight:600;
+    line-height:1.3}
+  .drop i{display:block;font-style:normal;font-size:var(--fs-12);color:var(--ink-3)}
   .drop input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 
-  .filebar{display:flex;align-items:center;gap:var(--s-2);margin-top:var(--s-3);
-    flex-wrap:wrap;min-width:0}
-  .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-    min-width:0;flex:1 1 100%;font-family:var(--font-mono);font-size:var(--fs-small)}
-  @media(min-width:440px){.name{flex:1 1 auto}}
-  .chip{font-family:var(--font-mono);font-size:var(--fs-micro);padding:3px 8px;
-    border-radius:var(--r);border:1px solid var(--rule);color:var(--ink3);
-    background:transparent;white-space:nowrap}
-  .chip.ok{color:var(--ok);border-color:#1e5c42}
-  .chip.bad{color:var(--hot);border-color:#5c1e2a}
+  .err{color:var(--hot);font-size:var(--fs-14);margin-top:var(--s3);
+    white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+  .err:empty{display:none}
 
-  .profiles{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-2)}
-  @media(min-width:640px){.profiles{grid-template-columns:repeat(4,1fr)}}
-  .prof{
-    font:inherit;font-family:var(--font-text);cursor:pointer;text-align:left;
-    min-height:62px;padding:var(--s-3);
-    border-radius:var(--r);border:1px solid var(--rule);
-    background:var(--surface);color:var(--ink2);
-    transition:border-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease),
-      background var(--t-fast) var(--ease),transform var(--t-fast) var(--ease);
+  /* ---- the deck: one surface, everything inside it ---- */
+  .deck{
+    margin-top:var(--s4);background:var(--surface);border:1px solid var(--rule);
+    border-radius:var(--r-lg);overflow:hidden;
+  }
+  .deck-meta{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;
+    padding:var(--s3) var(--s4);border-bottom:1px solid var(--rule);min-width:0}
+  .fname{flex:1 1 100%;min-width:0;font-family:var(--font-mono);font-size:var(--fs-14);
+    font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap}
+  @media(min-width:480px){.fname{flex:1 1 auto}}
+  .chip{font-family:var(--font-mono);font-size:var(--fs-12);padding:2px var(--s2);
+    border-radius:4px;border:1px solid var(--rule);color:var(--ink-3);
+    white-space:nowrap;line-height:1.5}
+  .chip.ok{color:var(--ok);border-color:#1d5540}
+  .chip.bad{color:var(--hot);border-color:#5a1d29}
+
+  .scrub{position:relative}
+  #wave{
+    display:block;width:100%;height:clamp(104px,17vh,152px);
+    background:#0d0d10;border:0;border-bottom:1px solid var(--rule);
+    touch-action:none;cursor:pointer;
+  }
+  #wave:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .deck.busy #wave{cursor:progress}
+
+  /* loading: sits on the waveform so the page never looks frozen */
+  .load{
+    position:absolute;inset:0;display:grid;place-items:center;
+    background:rgba(10,10,12,.82);
+    -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+    animation:in var(--t-state) var(--ease-out) both;
+  }
+  .load[hidden]{display:none}
+  .load-in{width:min(280px,78%)}
+  .load-top{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);
+    font-size:var(--fs-12);color:var(--ink-2);line-height:1.3;margin-bottom:var(--s2)}
+  .load-stage{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .load-pct{font-family:var(--font-mono);font-variant-numeric:tabular-nums;
+    color:var(--ink);flex:0 0 auto}
+  .bar{height:3px;border-radius:2px;background:var(--surface-3);overflow:hidden}
+  .bar i{display:block;height:100%;width:100%;background:var(--accent);
+    transform:scaleX(0);transform-origin:left center;
+    transition:transform var(--t-slow) var(--ease-out)}
+  @keyframes in{from{opacity:0}to{opacity:1}}
+
+  /* ---- transport ---- */
+  .controls{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;
+    padding:var(--s3) var(--s4)}
+  .play{
+    flex:0 0 auto;display:grid;place-items:center;
+    width:var(--play);height:var(--play);min-height:var(--play);padding:0;
+    border-radius:50%;border:1px solid var(--accent);
+    background:var(--accent);color:var(--accent-ink);cursor:pointer;
+    transition:transform var(--t-press) var(--ease),background var(--t-press) var(--ease),
+      border-color var(--t-press) var(--ease),opacity var(--t-press) var(--ease);
     touch-action:manipulation;
   }
-  .prof:active:not(:disabled){transform:scale(.985)}
-  .prof .pn{display:block;font-weight:600;font-size:var(--fs-body);color:inherit}
-  .prof .pd{display:block;font-family:var(--font-mono);font-size:var(--fs-micro);
-    color:var(--ink3);margin-top:2px}
-  .prof.on{border-color:var(--accent);color:var(--accent);background:var(--surface2)}
-  .prof.on .pd{color:var(--ink2)}
-  .prof:disabled{opacity:.45;cursor:not-allowed}
-  .hint{color:var(--ink3);font-size:var(--fs-small);margin-top:var(--s-2);min-height:17px}
+  .play svg{width:22px;height:22px;fill:currentColor;stroke:none}
+  .play .i-pause{display:none}
+  .play.playing .i-play{display:none}
+  .play.playing .i-pause{display:block}
+  .play:active:not(:disabled){transform:scale(.94)}
+  .play:disabled{opacity:.34;cursor:not-allowed;background:var(--surface-2);
+    border-color:var(--rule-2);color:var(--ink-3)}
 
-  table{width:100%;border-collapse:collapse;font-size:var(--fs-small)}
-  td{padding:var(--s-2) 0;border-bottom:1px solid var(--rule);vertical-align:top;
-    line-height:1.45}
-  td:first-child{color:var(--ink3);white-space:nowrap;padding-right:var(--s-3)}
-  td:last-child{text-align:right;font-family:var(--font-mono);font-variant-numeric:tabular-nums;
-    color:var(--ink);overflow-wrap:anywhere}
-  tr:last-child td{border-bottom:none;padding-bottom:0}
+  .clock{display:flex;align-items:baseline;gap:var(--s1);flex:1 1 auto;
+    min-width:0;font-family:var(--font-mono);font-variant-numeric:tabular-nums;
+    font-size:var(--fs-14);line-height:1.2;color:var(--ink-3);
+    white-space:nowrap;overflow:hidden}
+  .clock #tNow{color:var(--ink);font-weight:600}
+  .clock .slash{color:var(--rule-2)}
 
-  .ratio{font-family:var(--font-mono);font-size:clamp(2rem,9vw,2.25rem);font-weight:700;
-    letter-spacing:-.04em;color:var(--accent);line-height:1;margin:0 0 var(--s-1)}
-  .ratiolab{color:var(--ink2);font-size:var(--fs-small)}
-
-  .transport{
-    display:flex;align-items:center;gap:var(--s-3);flex-wrap:wrap;
-    margin-top:var(--s-6);
-    padding:var(--s-3) var(--pad) calc(var(--s-3) + env(safe-area-inset-bottom));
-    margin-inline:calc(var(--pad) * -1);
-    background:rgba(11,11,13,.94);
-    -webkit-backdrop-filter:blur(12px);
-    backdrop-filter:blur(12px);
-    border-top:1px solid var(--rule);
-    position:sticky;bottom:0;z-index:5;
-  }
-  @media(min-width:820px){
-    .transport{position:static;background:none;-webkit-backdrop-filter:none;
-      backdrop-filter:none;border-top:1px solid var(--rule);padding:var(--s-4) 0 0;
-      margin-inline:0}
-  }
-  button{
-    font:inherit;font-family:var(--font-text);font-weight:600;cursor:pointer;
-    border-radius:var(--r);border:1px solid var(--rule);background:var(--surface);
-    color:var(--ink);min-height:var(--tap);padding:0 var(--s-5);
-    transition:background var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease);
-    touch-action:manipulation;
-  }
-  button:active:not(:disabled){background:var(--surface2)}
-  button:disabled{opacity:.38;cursor:not-allowed}
-  button.primary{background:var(--accent);color:#0b0b0d;border-color:var(--accent);
-    font-weight:700}
-  #play{flex:1 1 96px;min-width:96px}
-  @media(min-width:820px){#play{flex:0 0 auto;padding:0 var(--s-6)}}
-  a.dl{
-    display:inline-flex;align-items:center;justify-content:center;text-decoration:none;
-    font-weight:600;min-height:var(--tap);padding:0 var(--s-4);border-radius:var(--r);
-    border:1px solid var(--rule);color:var(--ink);background:var(--surface);
-    font-size:var(--fs-small);touch-action:manipulation;
-  }
-  a.dl:active{background:var(--surface2);border-color:var(--rule2)}
-  .seg{display:inline-flex;border:1px solid var(--rule);border-radius:var(--r);
-    overflow:hidden;flex:0 0 auto;background:var(--surface)}
-  .seg button{border:none;border-radius:0;background:transparent;padding:0 var(--s-4);
-    color:var(--ink3);min-height:var(--tap);font-size:var(--fs-small)}
-  .seg button.on{background:var(--surface2);color:var(--ink)}
+  .seg{display:inline-flex;flex:0 0 auto;border:1px solid var(--rule);
+    border-radius:var(--r);overflow:hidden;background:var(--surface-2)}
+  .seg button{appearance:none;border:0;border-radius:0;background:transparent;
+    color:var(--ink-3);font:inherit;font-size:var(--fs-12);font-weight:600;
+    min-height:calc(var(--tap) - 2px);padding:0 var(--s3);cursor:pointer;
+    transition:background var(--t-press) var(--ease),color var(--t-press) var(--ease);
+    touch-action:manipulation;white-space:nowrap}
   .seg button+button{border-left:1px solid var(--rule)}
+  .seg button.on{background:var(--surface-3);color:var(--ink)}
+  .seg button:disabled{opacity:.4;cursor:not-allowed}
+
+  a.dl{
+    flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+    gap:var(--s2);min-height:var(--tap);padding:0 var(--s3);
+    border-radius:var(--r);border:1px solid var(--rule-2);background:transparent;
+    color:var(--ink);font-size:var(--fs-12);font-weight:600;text-decoration:none;
+    white-space:nowrap;touch-action:manipulation;
+    transition:background var(--t-press) var(--ease),border-color var(--t-press) var(--ease),
+      color var(--t-press) var(--ease);
+  }
+  a.dl svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;
+    stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+  a.dl:hover{border-color:var(--accent);color:var(--accent)}
+  a.dl:active{background:var(--surface-2)}
+  a.dl[hidden]{display:none}
+
+  /* one row on a wide screen; on a phone the two secondary controls take a
+     second line of their own, at equal width and the same height, so the
+     download is not a half-height leftover beside the transport */
+  .row2{display:contents}
+  @media(max-width:559px){
+    .row2{display:flex;gap:var(--s3);flex:1 1 100%;order:3}
+    .row2 .seg{flex:1 1 0;display:flex}
+    .row2 .seg button{flex:1 1 0}
+    .row2 a.dl{flex:1 1 0}
+  }
+
+  /* ---- profiles ---- */
+  .profrow{display:flex;align-items:center;gap:var(--s3);
+    padding:var(--s3) var(--s4) var(--s4);border-top:1px solid var(--rule)}
+  .plab{flex:0 0 auto;font-size:var(--fs-12);color:var(--ink-3);
+    letter-spacing:.08em;text-transform:uppercase}
+  .profiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s2);
+    flex:1 1 auto;min-width:0}
+  .prof{
+    appearance:none;font:inherit;cursor:pointer;text-align:left;
+    display:flex;flex-direction:column;justify-content:center;
+    min-height:var(--tap);padding:var(--s2) var(--s2);
+    border-radius:var(--r);border:1px solid var(--rule);
+    background:var(--surface-2);color:var(--ink-2);
+    transition:border-color var(--t-press) var(--ease),color var(--t-press) var(--ease),
+      background var(--t-press) var(--ease),transform var(--t-press) var(--ease);
+    touch-action:manipulation;
+  }
+  .prof:active:not(:disabled){transform:scale(.98)}
+  .prof .pn{display:block;font-size:var(--fs-14);font-weight:600;line-height:1.2;
+    color:inherit;overflow:hidden;text-overflow:ellipsis}
+  .prof .pd{display:block;font-family:var(--font-mono);font-size:var(--fs-12);
+    color:var(--ink-3);line-height:1.3;margin-top:1px;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .prof.on{border-color:var(--accent);color:var(--accent);background:var(--surface-3)}
+  .prof.on .pd{color:var(--ink-2)}
+  .prof:disabled{opacity:.45;cursor:not-allowed}
+  @media(max-width:559px){
+    .profrow{flex-direction:column;align-items:stretch;gap:var(--s2)}
+  }
+  @media(max-width:420px){
+    /* two by two: names and rates both fit, and each target is easier to hit */
+    .profiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+  @media(max-width:359px){
+    .prof .pd{display:none}
+    .prof{align-items:center;text-align:center}
+  }
+
+  /* ---- receipt ---- */
+  .receipt{margin-top:var(--s5);padding-top:var(--s4);border-top:1px solid var(--rule)}
+  .rhead{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);
+    flex-wrap:wrap}
+  .ratio.is-empty{color:var(--ink-3)}
+  .ratio{margin:0;font-family:var(--font-mono);font-variant-numeric:tabular-nums;
+    font-size:clamp(1.75rem,8vw,2.25rem);font-weight:700;letter-spacing:-.04em;
+    line-height:1;color:var(--accent)}
+  .ratiolab{color:var(--ink-2);font-size:var(--fs-14);line-height:1.4}
+  table{width:100%;border-collapse:collapse;font-size:var(--fs-14);margin-top:var(--s4)}
+  td{padding:var(--s2) 0;border-bottom:1px solid var(--rule);vertical-align:top;
+    line-height:1.45}
+  td:first-child{color:var(--ink-3);white-space:nowrap;padding-right:var(--s3);
+    font-size:var(--fs-14)}
+  td:last-child{text-align:right;font-family:var(--font-mono);
+    font-variant-numeric:tabular-nums;color:var(--ink);overflow-wrap:anywhere}
+  tr:last-child td{border-bottom:0;padding-bottom:0}
+  .note{color:var(--ink-3);font-size:var(--fs-14);margin-top:var(--s3);line-height:1.5}
+  .note:empty{display:none}
+
+  /* ---- demos + foot ---- */
+  .demorow{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)}
+  .demorow span{flex:1 1 100%;font-size:var(--fs-12);color:var(--ink-3);
+    letter-spacing:.08em;text-transform:uppercase}
+  .demorow a{flex:1 1 calc(50% - var(--s2));display:inline-flex;align-items:center;
+    justify-content:center;min-height:var(--tap);padding:0 var(--s3);
+    border-radius:var(--r);border:1px solid var(--rule);background:transparent;
+    color:var(--ink-2);font-size:var(--fs-14);font-weight:600;text-decoration:none;
+    white-space:nowrap;touch-action:manipulation;
+    transition:background var(--t-press) var(--ease),color var(--t-press) var(--ease),
+      border-color var(--t-press) var(--ease)}
+  .demorow a:active{background:var(--surface-2);border-color:var(--accent);
+    color:var(--accent)}
+  @media(min-width:640px){.demorow a{flex:0 1 auto}}
+
+  .foot{color:var(--ink-3);font-size:var(--fs-12);margin-top:var(--s8);
+    line-height:1.7;overflow-wrap:anywhere}
+  .foot code{font-family:var(--font-mono);color:var(--ink-2);overflow-wrap:anywhere}
 
   :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
-  canvas{width:100%;max-width:100%;display:block;border-radius:var(--r);
-    background:#0d0d10;border:1px solid var(--rule);touch-action:manipulation}
-  #wave{height:clamp(96px,15vh,150px);margin-top:var(--s-4)}
-  #spec{height:clamp(76px,12vh,120px);margin-top:var(--s-2)}
-
-  .time{color:var(--ink3);font-family:var(--font-mono);font-variant-numeric:tabular-nums;
-    font-size:var(--fs-small);white-space:nowrap}
-  .err{color:var(--hot);font-size:var(--fs-small);margin-top:var(--s-2);
-    white-space:pre-wrap;overflow-wrap:anywhere}
-  .foot{color:var(--ink3);font-size:var(--fs-micro);margin-top:var(--s-6);
-    text-align:center;line-height:1.8;overflow-wrap:anywhere;display:none}
-  @media(min-width:820px){.foot{display:block}}
-  .foot code{font-family:var(--font-mono);color:var(--ink2);
-    overflow-wrap:anywhere;word-break:break-word}
-
-  .demorow{margin-top:var(--s-4);padding-top:var(--s-3);border-top:1px solid var(--rule);
-    display:grid;grid-template-columns:1fr 1fr;gap:var(--s-2)}
-  @media(min-width:1000px){.demorow{grid-template-columns:repeat(4,1fr)}}
-  .demorow span{color:var(--ink3);font-size:var(--fs-small);grid-column:1/-1}
-  .demorow a{color:var(--ink2);text-decoration:none;font-size:var(--fs-small);
-    font-weight:600;display:inline-flex;align-items:center;justify-content:center;
-    min-height:var(--tap);padding:0 var(--s-3);border-radius:var(--r);
-    border:1px solid var(--rule);background:transparent;touch-action:manipulation;
-    white-space:nowrap;transition:background var(--t-fast) var(--ease),
-      color var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease)}
-  .demorow a:active{background:var(--surface2);border-color:var(--accent);color:var(--accent)}
-
-  @media(max-height:520px){
-    .wrap{padding-top:var(--s-4)}
-    .tag{display:none}
-    h1{font-size:2.4rem}
-    #wave{height:84px;margin-top:var(--s-3)}
-    #spec{height:66px}
-    .drop{min-height:96px}
+  @media(max-height:560px){
+    #wave{height:84px}
+    .lede{display:none}
+    .masthead{margin-bottom:var(--s3)}
   }
   @media(prefers-reduced-motion:reduce){
-    *{transition-duration:1ms!important;animation-duration:1ms!important;
-      scroll-behavior:auto!important}
+    *,*::before,*::after{animation-duration:1ms!important;
+      transition-duration:1ms!important}
   }
 </style>
 </head>
 <body>
-<div class="wrap">
+<main class="wrap">
 
-  <header>
+  <header class="masthead">
     <h1>ass<span>.player</span></h1>
-    <div class="tag">Drop a <b>.ass</b> to hear it. Drop an <b>mp3</b>, <b>wav</b> or
-      <b>flac</b> and it encodes here at the profile you pick, so you can hear all four
-      without the command line.</div>
+    <p class="lede">Drop a <b>.ass</b> to hear it, or an <b>mp3</b>, <b>wav</b>
+      or <b>flac</b> to crush it here. No terminal needed.</p>
   </header>
 
-  <div class="grid">
-    <div class="card">
-      <h2>Load</h2>
-      <label class="drop" id="dropFile">
-        <input type="file" id="inFile" accept=".ass,audio/*" aria-label="Choose a .ass file or any audio file">
-        <div class="big">Drop a .ass or any audio file</div>
-        <div class="sub">or click to pick one</div>
-      </label>
-      <div class="filebar">
-        <span class="name" id="fileName">no file</span>
-        <span class="chip" id="fileSize"></span>
-        <span class="chip" id="fileCrc">checksum</span>
+  <label class="drop" id="dropFile">
+    <input type="file" id="inFile" accept=".ass,audio/*"
+      aria-label="Choose a .ass file or any audio file">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>
+    <span><b>Drop a file</b><i>or tap to pick one</i></span>
+  </label>
+
+  <div class="err" id="err" role="alert"></div>
+
+  <section class="deck" id="deck" aria-label="Player">
+    <div class="deck-meta">
+      <span class="fname" id="fileName">no file</span>
+      <span class="chip" id="fileSize">&mdash;</span>
+      <span class="chip" id="fileCrc">checksum</span>
+    </div>
+
+    <div class="scrub">
+      <canvas id="wave" width="1600" height="260" tabindex="0" role="slider"
+        aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"
+        aria-valuetext="nothing loaded"></canvas>
+      <div class="load" id="load" hidden aria-live="polite">
+        <div class="load-in">
+          <div class="load-top">
+            <span class="load-stage" id="loadStage">working</span>
+            <span class="load-pct" id="loadPct">0%</span>
+          </div>
+          <div class="bar"><i id="loadBar"></i></div>
+        </div>
       </div>
-      <div class="err" id="err"></div>
     </div>
 
-    <div class="card panel" aria-live="polite">
-      <h2>Receipt</h2>
-      <div class="ratio" id="ratio">&mdash;</div>
-      <div class="ratiolab" id="ratioLab">load a file</div>
-      <table style="margin-top:14px">
-        <tr><td>profile</td><td id="rProfile">&mdash;</td></tr>
-        <tr><td>nominal</td><td id="rNom">&mdash;</td></tr>
-        <tr><td>actual audio</td><td id="rCrunch">&mdash;</td></tr>
-        <tr><td>duration</td><td id="rDur">&mdash;</td></tr>
-        <tr><td>payload</td><td id="rPay">&mdash;</td></tr>
-        <tr><td>upsampling</td><td id="rUp">&mdash;</td></tr>
-        <tr><td>version</td><td id="rVer">&mdash;</td></tr>
-      </table>
+    <div class="controls">
+      <button class="play" id="play" disabled aria-label="Play">
+        <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z"/></svg>
+        <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg>
+      </button>
+      <div class="clock"><span id="tNow">0:00.0</span><span class="slash">/</span><span id="tTot">0:00.0</span></div>
+      <div class="row2">
+        <div class="seg" role="group" aria-label="What you are hearing">
+          <button id="srcAss" class="on" disabled aria-pressed="true">.ass</button>
+          <button id="srcOrig" disabled aria-pressed="false">original</button>
+        </div>
+        <a class="dl" id="download" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4"/><path d="M4 19h16"/></svg>
+          Download .ass
+        </a>
+      </div>
     </div>
-  </div>
 
-  <div class="card" style="margin-top:16px">
-    <h2>Crush profile</h2>
-    <div class="profiles" id="profiles" role="group" aria-label="Crush profile">
-      <button class="prof" data-p="mild" aria-pressed="false"><span class="pn">mild</span><span class="pd">11 kHz · 8-bit</span></button>
-      <button class="prof" data-p="normal" aria-pressed="false"><span class="pn">normal</span><span class="pd">8 kHz · 7-bit</span></button>
-      <button class="prof" data-p="heavy" aria-pressed="false"><span class="pn">heavy</span><span class="pd">8 kHz · 6-bit</span></button>
-      <button class="prof" data-p="meltdown" aria-pressed="false"><span class="pn">meltdown</span><span class="pd">8 kHz · 4-bit</span></button>
+    <div class="profrow">
+      <span class="plab">crush</span>
+      <div class="profiles" id="profiles" role="group" aria-label="Crush profile">
+        <button class="prof" data-p="mild" aria-pressed="false"><span class="pn">mild</span><span class="pd">11k&middot;8b</span></button>
+        <button class="prof" data-p="normal" aria-pressed="false"><span class="pn">normal</span><span class="pd">8k&middot;7b</span></button>
+        <button class="prof" data-p="heavy" aria-pressed="false"><span class="pn">heavy</span><span class="pd">8k&middot;6b</span></button>
+        <button class="prof" data-p="meltdown" aria-pressed="false"><span class="pn">meltdown</span><span class="pd">8k&middot;4b</span></button>
+      </div>
     </div>
-    <div class="hint" id="profHint" role="status">Drop an audio file to encode it at the selected profile.</div>
-  </div>
+  </section>
 
-  <canvas id="wave" width="1600" height="260" role="img" aria-label="Waveform of the loaded audio"></canvas>
-  <canvas id="spec" width="1600" height="220" role="img" aria-label="Live spectrum, shown while playing"></canvas>
-
-  <div class="transport">
-    <button class="primary" id="play" disabled>Play</button>
-    <div class="seg">
-      <button id="srcAss" class="on" disabled>.ass</button>
-      <button id="srcOrig" disabled>original</button>
+  <section class="receipt" aria-live="polite">
+    <div class="rhead">
+      <p class="ratio is-empty" id="ratio">&mdash;</p>
+      <p class="ratiolab" id="ratioLab">load a file</p>
     </div>
-    <a class="dl" id="download" style="display:none">Download .ass</a>
-    <span class="time" id="clock">0:00.0 / 0:00.0</span>
-  </div>
+    <table>
+      <tr><td>profile</td><td id="rProfile">&mdash;</td></tr>
+      <tr><td>nominal</td><td id="rNom">&mdash;</td></tr>
+      <tr><td>actual audio</td><td id="rCrunch">&mdash;</td></tr>
+      <tr><td>duration</td><td id="rDur">&mdash;</td></tr>
+      <tr><td>payload</td><td id="rPay">&mdash;</td></tr>
+      <tr><td>upsampling</td><td id="rUp">&mdash;</td></tr>
+      <tr><td>version</td><td id="rVer">&mdash;</td></tr>
+    </table>
+    <p class="note" id="profHint">Drop an audio file to encode it at the selected profile.</p>
+  </section>
 
-  <div class="foot">
-    encoded with <code id="footCmd">python3 ass.py encode in.mp3 out.ass --profile mild</code> &middot;
+  <footer class="foot">
+    encoded with <code id="footCmd">python3 ass.py encode in.mp3 out.ass --profile mild</code><br>
     decoded with <code>python3 ass.py decode out.ass out.wav</code>
-  </div>
-</div>
+  </footer>
+</main>
 
 <script>
 (() => {
@@ -522,79 +606,6 @@
     }
   }
 
-  // ---- state ----
-  const state = {
-    ass:null,          // parsed .ass (from file or encoded here)
-    source:null,       // decoded source AudioBuffer
-    sourceBytes:0,
-    sourceName:"",
-    profile:"heavy",
-    which:"ass",
-    node:null, startedAt:0, offset:0, playing:false,
-  };
-
-  // ---- drawing ----
-  const wave = $("wave"), spec = $("spec");
-  const wctx = wave.getContext("2d"), sctx = spec.getContext("2d");
-
-  // size the backing store to the CSS box x devicePixelRatio so lines stay crisp
-  // and the drawing never has to be squashed into a phone-width viewport
-  function fit(cv){
-    const r = cv.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(1, Math.round(r.width * dpr));
-    const h = Math.max(1, Math.round(r.height * dpr));
-    if (cv.width !== w) cv.width = w;
-    if (cv.height !== h) cv.height = h;
-    return dpr;
-  }
-  let lastWave = null;
-  let rzT = 0;
-  function refit(){ drawWave(lastWave); drawSpec(); }
-  addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(refit, 120); });
-  addEventListener("orientationchange", () => setTimeout(refit, 240));
-  let analyser = null;
-
-  function drawWave(samples){
-    lastWave = samples || null;
-    const dpr = fit(wave);
-    const w = wave.width, h = wave.height;
-    wctx.fillStyle = "#0d0d10"; wctx.fillRect(0,0,w,h);
-    if (!samples || !samples.length) return;
-    const step = samples.length / w;
-    wctx.strokeStyle = "#c6ff3d"; wctx.lineWidth = 2*dpr; wctx.beginPath();
-    for (let x=0;x<w;x++){
-      const a = Math.floor(x*step), b = Math.min(samples.length, Math.floor((x+1)*step));
-      let lo=1, hi=-1;
-      for (let i=a;i<b;i++){ const v=samples[i]; if (v<lo) lo=v; if (v>hi) hi=v; }
-      if (b<=a){ lo=hi=samples[Math.min(a,samples.length-1)]||0; }
-      wctx.moveTo(x+.5, h/2 - hi*h/2*0.92);
-      wctx.lineTo(x+.5, h/2 - lo*h/2*0.92);
-    }
-    wctx.stroke();
-    wctx.strokeStyle = "#202028"; wctx.lineWidth = Math.max(1, dpr);
-    wctx.beginPath(); wctx.moveTo(0,h/2); wctx.lineTo(w,h/2); wctx.stroke();
-  }
-
-  function drawSpec(){
-    const dpr = fit(spec);
-    const w = spec.width, h = spec.height;
-    sctx.fillStyle = "#0d0d10"; sctx.fillRect(0,0,w,h);
-    if (!analyser){
-      sctx.fillStyle = "#3a3a45"; sctx.font = "600 " + Math.round(12*dpr) + "px ui-monospace,monospace";
-      sctx.fillText("press play for a live spectrum", 12*dpr, h/2);
-      return;
-    }
-    const bins = new Uint8Array(analyser.frequencyBinCount);
-    analyser.getByteFrequencyData(bins);
-    const n = Math.min(bins.length, 700), bw = w / n;
-    for (let i=0;i<n;i++){
-      const v = bins[i]/255, bh = Math.max(1, v*v*h);
-      sctx.fillStyle = "hsl(78 100% " + (26 + 36*v) + "%)";
-      sctx.fillRect(i*bw, h-bh, Math.max(1,bw-1), bh);
-    }
-  }
-
   // ---- encoding in the browser ----
   // Everything that turns quantised samples into a real container, kept separate
   // from Web Audio so it can be exercised without an audio device.
@@ -615,6 +626,11 @@
       // and if nothing qualifies, take the top rung rather than silently staying
       // at the default and producing a file smaller than its source
       if (!matched){ const top = LADDER[LADDER.length-1]; nomRate = top[0]; nomBits = top[1]; }
+      // A long file at a high nominal rate is a multi-hundred-megabyte allocation in
+      // a phone tab. Halve the rate until the payload fits, never below 48 kHz: still
+      // tens of times bigger than a compressed source, and it will actually finish.
+      const CAP_BYTES = 120 * 1024 * 1024;
+      while (seconds * nomRate * 4 > CAP_BYTES && nomRate > 48000) nomRate = nomRate / 2;
     }
 
     // Pack at the depth the header is about to claim. The ladder can pick a
@@ -650,8 +666,195 @@
     return { bytes, payloadLen, nomRate, nomBits, codecId, samples };
   }
 
-  async function crushToAss(decoded, profileName, sourceBytes){
+  function profileOf(h){
+    for (const [name,p] of Object.entries(PROFILES)){
+      if (p.rate === h.crunchRate && p.bits === h.crunchBits) return name;
+    }
+    return "custom";
+  }
+
+  // ---- state ----
+  const state = {
+    ass:null,          // parsed .ass (loaded or encoded here)
+    source:null,       // decoded source AudioBuffer
+    sourceBytes:0,
+    sourceName:"",
+    profile:"heavy",
+    which:"ass",
+    node:null, startedAt:0, offset:0, playing:false,
+    dur:0,
+    env:null, envKey:"",
+  };
+
+  // let the browser paint between heavy steps instead of freezing the tab
+  const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+
+  // ---- drawing ----
+  const wave = $("wave");
+  const wctx = wave.getContext("2d");
+  const GROUND = "#0d0d10";
+
+  // size the backing store to the CSS box x devicePixelRatio so the wave is crisp
+  // without being squashed into a phone-width viewport
+  function fit(cv){
+    const r = cv.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(r.width * dpr));
+    const h = Math.max(1, Math.round(r.height * dpr));
+    if (cv.width !== w) cv.width = w;
+    if (cv.height !== h) cv.height = h;
+    return dpr;
+  }
+
+  // One column of RMS per pixel-ish. A min/max envelope drawn from a peak-normalised
+  // track is a solid block: every column contains a sample near full scale, so the
+  // shape says nothing. RMS follows the music, and scaling to the loud end of the
+  // track (97th percentile) keeps quiet passages quiet instead of flattening them.
+  function envFor(){
+    const s = currentSamples();
+    if (!s || !s.length){ state.env = null; state.envKey = ""; return null; }
+    const key = (state.which === "orig" ? "o" : "a") + ":" + s.length;
+    if (state.env && state.envKey === key) return state.env;
+    const COLS = 900;
+    const rms = new Float32Array(COLS);
+    const step = s.length / COLS;
+    for (let c=0;c<COLS;c++){
+      const a = Math.floor(c*step);
+      const b = Math.min(s.length, Math.max(a+1, Math.floor((c+1)*step)));
+      let acc = 0;
+      for (let i=a;i<b;i++){ const v = s[i]; acc += v*v; }
+      rms[c] = Math.sqrt(acc / Math.max(1, b-a));
+    }
+    const sorted = Float32Array.from(rms).sort();
+    const ref = Math.max(1e-5, sorted[Math.floor(COLS*0.97)] || sorted[COLS-1] || 0);
+    state.env = {rms, ref};
+    state.envKey = key;
+    return state.env;
+  }
+
+  function rr(ctx, x, y, w, h, r){
+    const rad = Math.min(r, h/2, w/2);
+    ctx.beginPath();
+    ctx.moveTo(x+rad, y);
+    ctx.lineTo(x+w-rad, y); ctx.arcTo(x+w, y, x+w, y+rad, rad);
+    ctx.lineTo(x+w, y+h-rad); ctx.arcTo(x+w, y+h, x+w-rad, y+h, rad);
+    ctx.lineTo(x+rad, y+h); ctx.arcTo(x, y+h, x, y+h-rad, rad);
+    ctx.lineTo(x, y+rad); ctx.arcTo(x, y, x+rad, y, rad);
+    ctx.closePath();
+  }
+
+  let drag = null;
+
+  function drawWave(){
+    const dpr = fit(wave);
+    const w = wave.width, h = wave.height;
+    wctx.fillStyle = GROUND; wctx.fillRect(0,0,w,h);
+    const mid = Math.round(h/2);
+    wctx.fillStyle = "#191921";
+    wctx.fillRect(0, mid, w, Math.max(1, Math.round(dpr)));
+
+    const env = envFor();
+    if (!env){
+      const dpr2 = fit(wave);
+      wctx.fillStyle = "#3c3c47";
+      wctx.font = "600 " + Math.round(12*dpr2) + "px ui-monospace,SFMono-Regular,Menlo,monospace";
+      wctx.textAlign = "center"; wctx.textBaseline = "middle";
+      wctx.fillText("drop a file to see its shape", w/2, mid - 14*dpr2);
+      wctx.textAlign = "start"; wctx.textBaseline = "alphabetic";
+      return;
+    }
+    const dur = state.dur || 0;
+    const playedX = dur ? Math.max(0, Math.min(1, state.offset/dur)) * w : 0;
+    const amp = h * 0.44;
+    const cols = env.rms.length, bw = w / cols;
+    const minH = Math.max(1.5, 1.6*dpr);
+    const barW = Math.max(1, bw - (bw > 3 ? 0.6 : 0));
+    for (let c=0;c<cols;c++){
+      let v = env.rms[c] / env.ref;
+      if (v > 1) v = 1;
+      const y = Math.max(minH, Math.pow(v, 0.8) * amp);
+      const x = c*bw;
+      wctx.fillStyle = (x + bw*0.5 <= playedX) ? "#c6ff3d" : "#2c2c36";
+      wctx.fillRect(x, mid - y, barW, y*2);
+    }
+
+    if (!dur) return;
+    const px = Math.max(0, Math.min(w, playedX));
+    wctx.fillStyle = "#f4f4f6";
+    wctx.fillRect(Math.round(px), 0, Math.max(1, Math.round(dpr)), h);
+    // thumb: the thing you grab, at the point you are hearing
+    const r = 5*dpr;
+    wctx.beginPath(); wctx.arc(px, mid, r, 0, Math.PI*2);
+    wctx.fillStyle = "#f4f4f6"; wctx.fill();
+    wctx.lineWidth = 2*dpr; wctx.strokeStyle = GROUND; wctx.stroke();
+
+    if (drag){
+      const label = mmss(state.offset);
+      wctx.font = "600 " + Math.round(11*dpr) + "px ui-monospace,SFMono-Regular,Menlo,monospace";
+      const tw = wctx.measureText(label).width;
+      const padX = 6*dpr, bw2 = tw + padX*2, bh2 = 19*dpr, gap = 8*dpr;
+      let bx = px - bw2/2;
+      bx = Math.max(2*dpr, Math.min(w - bw2 - 2*dpr, bx));
+      const by = Math.max(2*dpr, mid - amp - bh2 - gap);
+      rr(wctx, bx, by, bw2, bh2, 4*dpr);
+      wctx.fillStyle = "#c6ff3d"; wctx.fill();
+      wctx.fillStyle = "#0a0a0c";
+      wctx.textAlign = "center"; wctx.textBaseline = "middle";
+      wctx.fillText(label, bx + bw2/2, by + bh2/2 + 0.5*dpr);
+      wctx.textAlign = "start"; wctx.textBaseline = "alphabetic";
+    }
+  }
+
+  let rzT = 0;
+  addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(drawWave, 120); });
+  addEventListener("orientationchange", () => setTimeout(drawWave, 240));
+
+  // the same filter chain as bandShape, run in slices so the page keeps painting
+  async function convolveAsync(x, k, onP){
+    const n = x.length, m = k.length, half = (m-1)/2;
+    const y = new Float64Array(n);
+    const CHUNK = 48000;
+    for (let start=0; start<n; start+=CHUNK){
+      const end = Math.min(n, start+CHUNK);
+      for (let i=start;i<end;i++){
+        let acc = 0;
+        const lo = Math.max(0, i-half), hi = Math.min(n-1, i+half);
+        for (let j=lo;j<=hi;j++) acc += x[j] * k[m-1-(j-i+half)];
+        y[i] = acc;
+      }
+      if (onP) onP(end/n);
+      await frame();
+    }
+    return y;
+  }
+
+  async function bandShapeAsync(x, rate, highpassHz, lowpassHz, onP){
+    const taps = 127;
+    const kernels = [];
+    if (highpassHz > 0){
+      const lp = designLowpass(taps, highpassHz, rate);
+      const hp = new Float64Array(taps);
+      for (let i=0;i<taps;i++) hp[i] = -lp[i];
+      hp[(taps-1)/2] += 1;
+      kernels.push(hp);
+    }
+    if (lowpassHz > 0) kernels.push(designLowpass(taps, lowpassHz, rate));
+    let y = x, done = 0;
+    const total = Math.max(1, kernels.length * x.length);
+    for (const k of kernels){
+      const base = done;
+      y = await convolveAsync(y, k, f => { if (onP) onP((base + f*x.length)/total); });
+      done += x.length;
+    }
+    return y;
+  }
+
+  async function crushToAss(decoded, profileName, sourceBytes, onP){
     const p = PROFILES[profileName];
+    const step = (v, s) => { if (onP) onP(v, s); };
+
+    step(0.04, "reading the source");
+    await frame();
 
     // downmix + resample to the crush rate with the browser's own resampler
     const frames = Math.max(1, Math.ceil(decoded.duration * p.rate));
@@ -660,32 +863,37 @@
     node.buffer = decoded;
     node.connect(off.destination);
     node.start();
+    step(0.10, "resampling to " + (p.rate/1000) + " kHz mono");
     const rendered = await off.startRendering();
     let x = Float64Array.from(rendered.getChannelData(0));
 
-    x = bandShape(x, p.rate, p.highpass, p.lowpass);
+    step(0.18, "shaping the band");
+    await frame();
+    x = await bandShapeAsync(x, p.rate, p.highpass, p.lowpass,
+      f => step(0.18 + f*0.30, "shaping the band"));
 
     let peak = 0;
     for (let i=0;i<x.length;i++){ const v = Math.abs(x[i]); if (v > peak) peak = v; }
     let flags = 0;
     if (peak > 0){ for (let i=0;i<x.length;i++) x[i] = x[i]/peak*0.89; flags |= 1; }
 
+    step(0.50, "quantising to " + p.bits + "-bit");
+    await frame();
     x = quantize(x, p.bits, p.dither, makeRng(2005));
 
+    step(0.58, "packing the payload");
+    await frame();
     const packed = packNominal(x, p, sourceBytes, flags);
+
+    step(0.90, "checksumming " + human(packed.payloadLen));
+    await frame();
     // re-parse our own output so the receipt comes from the file, not from hope
     const rec = parseAss(packed.bytes.buffer);
     rec.fileBytes = packed.bytes.length;
     rec.raw = packed.bytes.buffer;
     rec.generated = true;
+    step(1, "done");
     return rec;
-  }
-
-  function profileOf(h){
-    for (const [name,p] of Object.entries(PROFILES)){
-      if (p.rate === h.crunchRate && p.bits === h.crunchBits) return name;
-    }
-    return "custom";
   }
 
   // ---- ui ----
@@ -703,6 +911,7 @@
     $("fileCrc").textContent = "checksums ok";
     $("fileCrc").className = "chip ok";
 
+    $("ratio").classList.remove("is-empty");
     const orig = h.sourceBytes || state.sourceBytes || 0;
     if (orig && rec.fileBytes){
       const r = rec.fileBytes / orig;
@@ -727,51 +936,117 @@
     if (reencode && state.source) runEncode();
   }
 
+  function setProfilesEnabled(on){
+    document.querySelectorAll(".prof").forEach(b => { b.disabled = !on; });
+  }
+
+  // ---- loading state: the page must never look frozen ----
+  let lastStage = "";
+  function progress(p, stage){
+    const el = $("load");
+    if (el.hidden) el.hidden = false;
+    if (stage && stage !== lastStage){ $("loadStage").textContent = stage; lastStage = stage; }
+    const pct = Math.max(0, Math.min(1, p || 0));
+    $("loadPct").textContent = Math.round(pct*100) + "%";
+    $("loadBar").style.transform = "scaleX(" + Math.max(0.02, pct) + ")";
+  }
+  function progressOff(){
+    $("load").hidden = true;
+    lastStage = "";
+    $("loadBar").style.transform = "scaleX(0)";
+  }
+
+  function setClock(t){
+    const d = state.dur || 0;
+    const now = Math.max(0, Math.min(t, d));
+    $("tNow").textContent = mmss(now);
+    $("tTot").textContent = mmss(d);
+    wave.setAttribute("aria-valuemax", d.toFixed(1));
+    wave.setAttribute("aria-valuenow", now.toFixed(1));
+    wave.setAttribute("aria-valuetext", mmss(now) + " of " + mmss(d));
+  }
+
+  function setPlayingUI(on){
+    $("play").classList.toggle("playing", on);
+    $("play").setAttribute("aria-label", on ? "Pause" : "Play");
+  }
+
   let busy = false;
   async function runEncode(){
     if (busy || !state.source) return;
     busy = true;
-    const btn = document.querySelector('.prof[data-p="' + state.profile + '"]');
+    $("deck").classList.add("busy");
+    $("play").disabled = true;
+    setProfilesEnabled(false);
     $("profHint").textContent = "encoding at " + state.profile + "...";
     try {
-      await new Promise(r => setTimeout(r, 10));
-      const rec = await crushToAss(state.source, state.profile, state.sourceBytes);
+      const rec = await crushToAss(state.source, state.profile, state.sourceBytes, progress);
       rec.buffer = makeBuffer(rec.samples, rec.h.nominalRate);
       state.ass = rec;
       state.which = "ass";
+      state.dur = rec.buffer.duration;
+      state.offset = 0;
+      state.env = null; state.envKey = "";
       syncSource();
       showReceipt(rec);
-      drawWave(rec.samples);
+      drawWave();
+      setClock(0);
       $("play").disabled = false;
       $("srcAss").disabled = false;
       $("srcOrig").disabled = !state.source;
-      $("clock").textContent = "0:00.0 / " + mmss(rec.buffer.duration);
       const blob = new Blob([rec.raw], {type:"application/octet-stream"});
       const url = URL.createObjectURL(blob);
       const dl = $("download");
       if (dl.href && dl.href.startsWith("blob:")) URL.revokeObjectURL(dl.href);
       dl.href = url;
       dl.download = (state.sourceName.replace(/\.[^.]+$/, "") || "audio") + "_" + state.profile + ".ass";
-      dl.style.display = "inline-block";
+      dl.hidden = false;
       $("profHint").textContent = "playing the " + state.profile +
-        " encode. Switch profile to re-encode instantly.";
+        " encode. Pick another profile to re-encode, or drag the wave to seek.";
     } catch(e){
       $("profHint").textContent = "";
       $("err").textContent = "could not encode this file at " + state.profile +
         ": " + e.message + ". Nothing was written; try another profile or the command line.";
+    } finally {
+      busy = false;
+      $("deck").classList.remove("busy");
+      setProfilesEnabled(true);
+      progressOff();
     }
-    busy = false;
+  }
+
+  function resetPlayer(){
+    stop();
+    state.ass = null; state.offset = 0; state.dur = 0;
+    state.env = null; state.envKey = "";
+    $("play").disabled = true;
+    $("download").hidden = true;
+    setClock(0);
+    drawWave();
   }
 
   async function loadFile(file){
     $("err").textContent = "";
     $("fileName").textContent = file.name;
     $("fileSize").textContent = human(file.size);
-    stop();
-    state.offset = 0;
-    const buf = await file.arrayBuffer();
+    $("fileCrc").textContent = "checksum";
+    $("fileCrc").className = "chip";
+    resetPlayer();
+    $("deck").classList.add("busy");
+    setProfilesEnabled(false);
+    progress(0.02, "reading " + human(file.size));
+
+    let buf = null;
+    try { buf = await file.arrayBuffer(); }
+    catch(e){
+      $("err").textContent = "could not read " + file.name + ": " + e.message;
+      $("deck").classList.remove("busy"); setProfilesEnabled(true); progressOff();
+      return;
+    }
 
     if (isAss(buf)){
+      progress(0.6, "validating the container");
+      await frame();
       try {
         const rec = parseAss(buf);
         rec.fileBytes = buf.byteLength;
@@ -781,14 +1056,16 @@
         state.source = null;
         state.sourceBytes = rec.h.sourceBytes || 0;
         state.which = "ass";
+        state.dur = rec.buffer.duration;
+        state.env = null; state.envKey = "";
         syncSource();
         showReceipt(rec);
-        drawWave(rec.samples);
+        drawWave();
+        setClock(0);
         $("play").disabled = false;
         $("srcAss").disabled = false;
         $("srcOrig").disabled = true;
-        $("download").style.display = "none";
-        $("clock").textContent = "0:00.0 / " + mmss(rec.buffer.duration);
+        $("download").hidden = true;
         setProfile(profileOf(rec.h), false);
         $("profHint").textContent = "this is already an .ass file. Drop the original " +
           "audio to re-encode it at another profile.";
@@ -798,31 +1075,39 @@
         $("err").textContent = "rejected: " + e.message;
         $("play").disabled = true;
       }
+      $("deck").classList.remove("busy"); setProfilesEnabled(true); progressOff();
       return;
     }
 
     // a normal audio file: decode it and crush it
+    const ext = ((file.name.match(/\.[^.]+$/) || [""])[0] || "").toLowerCase();
+    progress(0.06, "decoding " + (ext || "audio"));
     try {
       const decoded = await audio().decodeAudioData(buf.slice(0));
       state.source = decoded;
       state.sourceBytes = buf.byteLength;
       state.sourceName = file.name;
       $("srcOrig").disabled = false;
+      progressOff();
+      $("deck").classList.remove("busy");
+      setProfilesEnabled(true);
       await runEncode();
     } catch(e){
-      const ext = ((file.name.match(/\.[^.]+$/) || [""])[0] || "").toLowerCase();
       const needsCodec = [".opus",".ogg",".oga",".webm",".mka"].includes(ext);
       $("err").textContent = "could not read " + (ext || "that file") + ": " + (
         needsCodec
           ? "this browser has no " + ext.slice(1) + " decoder. Chrome, Edge and Firefox do; Safari and iOS do not. Convert it to m4a or mp3, or run the command line, which reads every format ffmpeg does."
           : "this browser could not decode it. mp3, m4a, wav and flac are safe everywhere; the command line reads every format ffmpeg does."
       ) + " (" + e.name + ")";
+      $("deck").classList.remove("busy"); setProfilesEnabled(true); progressOff();
     }
   }
 
   function syncSource(){
     $("srcAss").classList.toggle("on", state.which === "ass");
     $("srcOrig").classList.toggle("on", state.which === "orig");
+    $("srcAss").setAttribute("aria-pressed", state.which === "ass" ? "true" : "false");
+    $("srcOrig").setAttribute("aria-pressed", state.which === "orig" ? "true" : "false");
   }
   function currentBuffer(){
     if (state.which === "orig") return state.source;
@@ -837,10 +1122,10 @@
   function tick(){
     if (!state.playing) return;
     const c = audio(), buf = currentBuffer();
-    const dur = buf.duration;
-    const t = Math.min(dur, state.offset + (c.currentTime - state.startedAt));
-    $("clock").textContent = mmss(t) + " / " + mmss(dur);
-    drawSpec();
+    if (!buf) return;
+    const t = Math.min(buf.duration, state.offset + (c.currentTime - state.startedAt));
+    setClock(t);
+    drawWave();
     raf = requestAnimationFrame(tick);
   }
 
@@ -851,7 +1136,7 @@
       state.offset = Math.min(buf.duration, state.offset + (audio().currentTime - state.startedAt));
     }
     state.playing = false;
-    $("play").textContent = "Play";
+    setPlayingUI(false);
     if (raf) cancelAnimationFrame(raf);
   }
 
@@ -863,30 +1148,102 @@
     if (state.offset >= buf.duration) state.offset = 0;
     const node = c.createBufferSource();
     node.buffer = buf;
-    analyser = c.createAnalyser();
-    analyser.fftSize = 2048;
-    analyser.smoothingTimeConstant = 0.72;
-    node.connect(analyser); analyser.connect(c.destination);
-    node.onended = () => { if (state.playing){ state.offset = 0; stop(); drawSpec(); } };
+    node.connect(c.destination);
+    node.onended = () => {
+      if (!state.playing) return;
+      state.playing = false;
+      state.offset = 0;
+      setPlayingUI(false);
+      if (raf) cancelAnimationFrame(raf);
+      setClock(0);
+      drawWave();
+    };
     node.start(0, state.offset);
     state.node = node;
+    state.dur = buf.duration;
     state.startedAt = c.currentTime;
     state.playing = true;
-    $("play").textContent = "Pause";
+    setPlayingUI(true);
     tick();
   }
+
+  // ---- seeking: the waveform is the scrubber ----
+  function xToTime(clientX){
+    const r = wave.getBoundingClientRect();
+    let f = (clientX - r.left) / Math.max(1, r.width);
+    f = Math.max(0, Math.min(1, f));
+    return f * (state.dur || 0);
+  }
+
+  function seekTo(t){
+    if (!state.dur) return;
+    // a tap near the start means "back to the top", not "0.4 seconds in"
+    if (t < Math.max(0.75, state.dur * 0.02)) t = 0;
+    if (t >= state.dur) t = Math.max(0, state.dur - 0.05);
+    state.offset = t;
+    setClock(t);
+    drawWave();
+  }
+
+  wave.addEventListener("pointerdown", e => {
+    if (!state.dur) return;
+    e.preventDefault();
+    try { wave.setPointerCapture(e.pointerId); } catch(_){}
+    drag = { was: state.playing };
+    if (state.playing) stop();
+    seekTo(xToTime(e.clientX));
+    if (navigator.vibrate) { try { navigator.vibrate(8); } catch(_){} }
+  });
+  wave.addEventListener("pointermove", e => {
+    if (!drag) return;
+    e.preventDefault();
+    seekTo(xToTime(e.clientX));
+  });
+  function endDrag(e){
+    if (!drag) return;
+    const was = drag.was;
+    drag = null;
+    try { wave.releasePointerCapture(e.pointerId); } catch(_){}
+    drawWave();
+    if (was) play();
+  }
+  wave.addEventListener("pointerup", endDrag);
+  wave.addEventListener("pointercancel", endDrag);
+
+  wave.addEventListener("keydown", e => {
+    if (!state.dur) return;
+    if (e.key === " " || e.key === "Enter"){
+      e.preventDefault();
+      state.playing ? stop() : play();
+      return;
+    }
+    const jump = e.shiftKey ? 30 : 5;
+    let t = null;
+    if (e.key === "ArrowRight" || e.key === "ArrowUp") t = state.offset + jump;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowDown") t = state.offset - jump;
+    else if (e.key === "Home") t = 0;
+    else if (e.key === "End") t = state.dur;
+    if (t === null) return;
+    e.preventDefault();
+    const was = state.playing;
+    if (was) stop();
+    seekTo(Math.max(0, Math.min(state.dur, t)));
+    if (was) play();
+  });
 
   $("play").onclick = () => { state.playing ? stop() : play(); };
 
   $("srcAss").onclick = () => {
     if (state.which === "ass") return;
-    const was = state.playing; stop(); state.offset = 0; state.which = "ass"; syncSource();
-    drawWave(currentSamples()); if (was) play();
+    const was = state.playing; stop(); state.offset = 0; state.which = "ass";
+    state.dur = currentBuffer() ? currentBuffer().duration : 0;
+    syncSource(); drawWave(); setClock(0); if (was) play();
   };
   $("srcOrig").onclick = () => {
     if (state.which === "orig" || !state.source) return;
-    const was = state.playing; stop(); state.offset = 0; state.which = "orig"; syncSource();
-    drawWave(currentSamples()); if (was) play();
+    const was = state.playing; stop(); state.offset = 0; state.which = "orig";
+    state.dur = state.source.duration;
+    syncSource(); drawWave(); setClock(0); if (was) play();
   };
 
   document.querySelectorAll(".prof").forEach(b => {
@@ -904,8 +1261,8 @@
   });
 
   setProfile("heavy", false);
-  drawSpec();
-  drawWave(null);
+  drawWave();
+  setClock(0);
 
   // if served over http, offer the bundled demos
   (async () => {
@@ -933,7 +1290,7 @@
         [["goldberg_aria_mild","Bach mild"],["goldberg_aria_heavy","Bach heavy"],
          ["cuddle_up_blues_mild","blues mild"],["cuddle_up_blues_heavy","blues heavy"]]
           .forEach(([f,label]) => bar.appendChild(mk(label, "../demo/" + f + ".ass", f + ".ass")));
-        $("dropFile").after(bar);
+        $("deck").after(bar);
       }
     } catch(e){}
 
@@ -964,6 +1321,25 @@
       document.title = "SELFTEST " + JSON.stringify(t);
     }
   })();
+})();
+</script>
+
+<script>
+(() => {
+  const BUILD = "2026-12-09-2250";
+  addEventListener("load", async () => {
+    try{
+      const r = await fetch(location.pathname + "?fresh=" + Date.now(), {cache:"no-store"});
+      if (!r.ok) return;
+      const t = await r.text();
+      const m = t.match(/const BUILD = "([^"]+)"/);
+      if (!m || m[1] === BUILD) return;
+      const u = new URL(location.href);
+      if (u.searchParams.get("v") === m[1]) return;
+      u.searchParams.set("v", m[1]);
+      location.replace(u.toString());
+    }catch(e){}
+  });
 })();
 </script>
 </body>
