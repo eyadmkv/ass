@@ -525,14 +525,6 @@
       } catch(e){ $("err").textContent = "demo load failed: " + e.message; }
     }
 
-    const o = params.get("orig");
-    if (o){
-      try {
-        const res = await fetch("../demo/" + o);
-        await loadOrig(new File([await res.blob()], o));
-      } catch(e){ /* decodeAudioData is unavailable in some headless runs */ }
-    }
-
     if (params.get("selftest") && state.ass){
       const a = state.ass, s0 = a.samples;
       let peak = 0; for (let i=0;i<s0.length;i++) peak = Math.max(peak, Math.abs(s0[i]));
@@ -551,6 +543,14 @@
       catch(e){ t.truncated = e.message; }
       document.title = "SELFTEST " + JSON.stringify(t);
     }
+    const o = params.get("orig");
+    if (o){
+      try {
+        const res = await fetch("../demo/" + o);
+        await loadOrig(new File([await res.blob()], o));
+      } catch(e){ $("err").textContent = "could not load the original: " + e.name + ": " + e.message; }
+    }
+
   })();
 })();
 </script>
