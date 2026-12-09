@@ -76,6 +76,13 @@ touching the command line. Switching profile re-encodes instantly, and the
 It parses and checksums the header itself, so it rejects a corrupt file the same
 way the CLI does. Drop the original alongside the encode and it A/Bs them.
 
+It is built for a phone first, because that is where you will actually open it:
+one column, 44px minimum tap targets, profile buttons you can hit with a thumb,
+and a transport bar that sticks to the bottom of the screen so Play is always
+under your thumb. The waveform and spectrum are drawn at the viewport width and
+redraw on rotation, so nothing is squashed or clipped. Checked at 360, 390, 430
+wide and at 844x390 landscape: no horizontal scroll at any of them.
+
 ```
 cd ass-format
 python3 -m http.server 8000
