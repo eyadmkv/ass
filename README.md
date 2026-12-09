@@ -67,6 +67,9 @@ add up. The full layout and the degradation chain are in [SPEC.md](SPEC.md).
 
 ## The player
 
+**Live at <https://eyadmkv.github.io/ass/player/>** — open it on a phone, drop a
+file on it, hear all four profiles.
+
 `player/index.html` is a single-file web player with a built-in encoder. Drop a
 `.ass` file on it and it plays. Drop a normal audio file (mp3, wav, flac) and it
 crushes it right there in the browser, so you can hear all four profiles without
@@ -89,7 +92,7 @@ python3 -m http.server 8000
 ```
 
 Then open <http://localhost:8000/player/>. The bundled demos load with one click
-when it is served this way. Opening `player/index.html` directly still works for
+when it is served this way, which is also how the hosted copy works. Opening `player/index.html` directly still works for
 your own files.
 
 The browser encoder follows the same chain as the Python one and writes the same
