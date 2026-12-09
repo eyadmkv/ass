@@ -297,7 +297,8 @@
   <header class="masthead">
     <h1>ass<span>.player</span></h1>
     <p class="lede">Drop a <b>.ass</b> to hear it, or an <b>mp3</b>, <b>wav</b>
-      or <b>flac</b> to crush it here. No terminal needed.</p>
+      or <b>flac</b> to crush it here. Nothing is uploaded: the file never leaves
+      this tab.</p>
   </header>
 
   <label class="drop" id="dropFile">
@@ -1137,7 +1138,7 @@
     // 2a. an .ass file: header, then the payload checksum, then it plays
     if (isAss(buf)){
       try {
-        progress(0.21, "parsing the 64-byte header");
+        progress(0.21, "verifying the 64-byte header");
         await frame();
         const rec = await parseAssProg(buf, (f, payLen) =>
           progress(0.25 + f*0.74, "verifying the " + human(payLen) + " payload checksum"));
@@ -1417,7 +1418,7 @@
 
 <script>
 (() => {
-  const BUILD = "2026-12-09-2320";
+  const BUILD = "2026-12-09-2330";
   addEventListener("load", async () => {
     try{
       const r = await fetch(location.pathname + "?fresh=" + Date.now(), {cache:"no-store"});

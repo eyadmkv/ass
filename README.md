@@ -97,7 +97,9 @@ file on it, hear all four profiles.
 `player/index.html` is a single-file web player with a built-in encoder. Drop a
 `.ass` file on it and it plays. Drop a normal audio file (mp3, wav, flac) and it
 crushes it right there in the browser, so you can hear all four profiles without
-touching the command line. Switching profile re-encodes instantly, and the
+touching the command line. Nothing is uploaded and there is no server side: the
+file is read, checked and encoded in the page, and the only thing that crosses the
+network is the page itself. Switching profile re-encodes instantly, and the
 **Download .ass** button gives you the real file to keep.
 
 It parses and checksums the header itself, so it rejects a corrupt file the same
