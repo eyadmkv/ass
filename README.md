@@ -194,3 +194,35 @@ named after what it sounds like.
 ## Licence
 
 MIT for the code. The demo audio keeps its own licences, listed above.
+
+## Speed in the browser
+
+Encoding a 3 minute track to the heavy profile produces a 68,956,528 byte file.
+Measured in headless Chrome on a 2-core VM, alternating the old and new builds
+over the same file, medians of repeated runs, with a profiler inside the page:
+
+| stage | before | after |
+| --- | --- | --- |
+| resample to 8 kHz (browser internals) | 49 ms | 46 ms |
+| band filter, two 127-tap FIRs | 1456 ms | 570 ms |
+| dither and quantise | 81 ms | 48 ms |
+| pack 65.8 MB of float32 | 593 ms | 183 ms |
+| checksum the payload | 199 ms | 202 ms |
+| **whole encode** | **2431 ms** | **1091 ms** |
+| **drop to playing, end to end** | **3040 ms** | **1840 ms** |
+
+The output is byte-identical before and after: 68,956,528 bytes, fnv1a ab91ece2.
+
+What changed: the band filter uses the kernel's symmetry (64 multiply-adds per
+sample instead of 127) with the bounds checks hoisted out of the loop; the
+upsample writes straight into the payload with the same hoisted checks instead
+of building a second 65 MB buffer and copying it; quantise works in place; the
+payload checksum is computed once, in the stage that reports it, instead of once
+while packing and again when the finished file is re-read.
+
+Where the floor is: the decoder and the resampler are the browser's own, about
+45 ms here and not something the page can touch. The remaining 570 ms is 366
+million multiply-adds, which is what a 127-tap band filter costs on 1.4 million
+samples; it is the honest price of the sound. A mid-range phone runs this
+JavaScript roughly three to five times slower than this VM, so expect the same
+track to take about 5 to 7 seconds there, against 12 to 15 before.

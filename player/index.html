@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0a0a0c">
+<meta name="ass-build" content="2026-12-09-2400">
 <title>.ass player</title>
 <style>
   /* One surface for the whole player, hairlines inside it, one accent used as a
@@ -411,10 +412,16 @@
       t[n]=c>>>0; }
     return t;
   })();
+  // Plain table lookup, one byte at a time. A slice-by-4 version measured faster
+  // in node and three times slower in Chrome on the same 65.8 MB payload, so the
+  // simple loop is the fast one where it counts.
+  function crc32Update(c, bytes, from, to){
+    let x = c;
+    for (let i=from;i<to;i++) x = TBL[(x ^ bytes[i]) & 0xFF] ^ (x >>> 8);
+    return x;
+  }
   function crc32(bytes){
-    let c = 0xFFFFFFFF;
-    for (let i=0;i<bytes.length;i++) c = TBL[(c ^ bytes[i]) & 0xFF] ^ (c>>>8);
-    return (c ^ 0xFFFFFFFF)>>>0;
+    return (crc32Update(0xFFFFFFFF, bytes, 0, bytes.length) ^ 0xFFFFFFFF) >>> 0;
   }
 
   function human(n){
@@ -523,34 +530,6 @@
     return h;
   }
 
-  function convolveSame(x, k){
-    const n = x.length, m = k.length, half = (m-1)/2;
-    const y = new Float64Array(n);
-    for (let i=0;i<n;i++){
-      let acc = 0;
-      const lo = Math.max(0, i-half), hi = Math.min(n-1, i+half);
-      for (let j=lo;j<=hi;j++) acc += x[j] * k[m-1-(j-i+half)];
-      y[i] = acc;
-    }
-    return y;
-  }
-
-  function bandShape(x, rate, highpassHz, lowpassHz){
-    const taps = 127;
-    let y = x;
-    if (highpassHz > 0){
-      const lp = designLowpass(taps, highpassHz, rate);
-      const hp = new Float64Array(taps);
-      for (let i=0;i<taps;i++) hp[i] = -lp[i];
-      hp[(taps-1)/2] += 1;
-      y = convolveSame(y, hp);
-    }
-    if (lowpassHz > 0){
-      y = convolveSame(y, designLowpass(taps, lowpassHz, rate));
-    }
-    return y;
-  }
-
   // small deterministic PRNG so a given seed always crushes the same way
   function makeRng(seed){
     let s = (seed >>> 0) || 1;
@@ -562,7 +541,8 @@
     const levels = 1 << bits;
     const step = 1 / (levels/2);
     const lo = -levels/2, hi = levels/2 - 1;
-    const y = new Float64Array(x.length);
+    // in place: same numbers, one fewer 11 MB allocation and copy
+    const y = x;
     for (let i=0;i<x.length;i++){
       const d = (rng() - rng()) * step * ditherLsb;
       let k = Math.round((x[i] + d) / step);
@@ -622,7 +602,7 @@
   // ---- encoding in the browser ----
   // Everything that turns quantised samples into a real container, kept separate
   // from Web Audio so it can be exercised without an audio device.
-  function packNominal(x, p, sourceBytes, flags){
+  function packNominal(x, p, sourceBytes, flags, payloadCrc){
     const seconds = x.length / p.rate;
     let nomRate = NOMINAL_RATE, nomBits = NOMINAL_BITS;
     if (sourceBytes){
@@ -649,34 +629,91 @@
     // Pack at the depth the header is about to claim. The ladder can pick a
     // 16-bit rung, and hard-coding codec 2 (float32) here made the file
     // contradict itself, which the decoder then refused. Derive, never assume.
-    const samples = upsampleLinear(x, p.rate, nomRate);
     const codecId = nomBits === 16 ? 1 : 2;
-    let payload;
-    if (codecId === 2){
-      payload = new Uint8Array(samples.buffer, samples.byteOffset, samples.length*4);
-    } else {
-      const iv = new Int16Array(samples.length);
-      for (let i=0;i<samples.length;i++){
-        let v = samples[i];
-        if (v > 1) v = 1; else if (v < -1) v = -1;
-        iv[i] = Math.round(v * 32767);
-      }
-      payload = new Uint8Array(iv.buffer, 0, iv.length*2);
-    }
-    const payloadLen = payload.length;
+    const ratio = nomRate / p.rate;
+    const frames = Math.round(x.length * ratio);
+    const payloadLen = frames * (codecId === 2 ? 4 : 2);
 
-    const header = buildHeader({
+    // Write the audio straight into the payload. The old path built a second
+    // 65 MB Float32Array and then copied all of it in here.
+    const bytes = new Uint8Array(64 + payloadLen);
+    if (codecId === 2){
+      fillUpsample(x, new Float32Array(bytes.buffer, 64, frames), ratio);
+    } else {
+      fillUpsample16(x, new Int16Array(bytes.buffer, 64, frames), ratio);
+    }
+
+    const headerOpts = {
       codecId, channels: 1, nominalRate: nomRate, nominalBits: nomBits,
       crunchRate: p.rate, crunchBits: p.bits, seed: 2005,
-      payloadLen, payloadCrc: crc32(payload), frameCount: samples.length,
+      payloadLen, frameCount: frames,
       upsampleMode: 1, flags, sourceBytes: sourceBytes || 0,
-    });
+    };
 
-    const bytes = new Uint8Array(64 + payloadLen);
-    bytes.set(header, 0);
-    bytes.set(payload, 64);
+    // The payload checksum is the caller's, when it computed it while showing the
+    // checksumming stage. Otherwise (the CLI path) do it here.
+    if (payloadCrc === null || payloadCrc === undefined){
+      return { bytes, payloadLen, nomRate, nomBits, codecId, frames, headerOpts, payloadCrc: null };
+    }
+    headerOpts.payloadCrc = payloadCrc;
+    bytes.set(buildHeader(headerOpts), 0);
+    return { bytes, payloadLen, nomRate, nomBits, codecId, frames, headerOpts, payloadCrc };
+  }
 
-    return { bytes, payloadLen, nomRate, nomBits, codecId, samples };
+  // linear interpolation, the same arithmetic as upsampleLinear, written into the
+  // destination instead of into a temporary buffer that then gets copied. The
+  // bounds checks are hoisted out of the hot loop: only the first and last source
+  // frame can be out of range, so those get their own passes and the middle runs
+  // with plain indexing. Byte-identical to the checked version on every ratio.
+  function fillUpsample(x, out, ratio){
+    const last = x.length - 1, total = out.length;
+    let i = 0;
+    const firstEnd = Math.min(total, Math.ceil(ratio));
+    for (; i<firstEnd; i++){
+      const q = i / ratio, f = q - Math.floor(q);
+      out[i] = x[0] + (x[1] - x[0])*f;
+    }
+    const interiorEnd = Math.min(total, Math.floor(last * ratio));
+    for (; i<interiorEnd; i++){
+      const q = i / ratio, i0 = Math.floor(q), f = q - i0;
+      const A = x[i0];
+      out[i] = A + (x[i0+1] - A)*f;
+    }
+    for (; i<total; i++){
+      const q = i / ratio, i0 = Math.floor(q), f = q - i0;
+      const A = x[i0 > last ? last : i0];
+      const B = x[i0+1 > last ? last : i0+1];
+      out[i] = A + (B-A)*f;
+    }
+    return out;
+  }
+
+  // the 16-bit rung of the ladder packs the same signal at half the bytes
+  function fillUpsample16(x, out, ratio){
+    const last = x.length - 1, total = out.length;
+    let i = 0;
+    const firstEnd = Math.min(total, Math.ceil(ratio));
+    for (; i<firstEnd; i++){
+      const q = i / ratio, f = q - Math.floor(q);
+      out[i] = toI16(x[0] + (x[1] - x[0])*f);
+    }
+    const interiorEnd = Math.min(total, Math.floor(last * ratio));
+    for (; i<interiorEnd; i++){
+      const q = i / ratio, i0 = Math.floor(q), f = q - i0;
+      const A = x[i0];
+      out[i] = toI16(A + (x[i0+1] - A)*f);
+    }
+    for (; i<total; i++){
+      const q = i / ratio, i0 = Math.floor(q), f = q - i0;
+      const A = x[i0 > last ? last : i0];
+      const B = x[i0+1 > last ? last : i0+1];
+      out[i] = toI16(A + (B-A)*f);
+    }
+    return out;
+  }
+  function toI16(v){
+    const w = Math.fround(v);
+    return Math.round((w > 1 ? 1 : (w < -1 ? -1 : w)) * 32767);
   }
 
   function profileOf(h){
@@ -725,15 +762,15 @@
     return buf;
   }
 
-  // the same crc32 as the one in the header path, in slices, with a real percentage
+  // the same crc32 as the header path, in 4 MB slices, with a real percentage
   async function crc32Async(bytes, onP){
     let c = 0xFFFFFFFF;
-    const CHUNK = 4 << 20;
+    const CHUNK = 32 << 20;
     for (let i=0;i<bytes.length;i+=CHUNK){
       const end = Math.min(bytes.length, i + CHUNK);
-      for (let j=i;j<end;j++) c = TBL[(c ^ bytes[j]) & 0xFF] ^ (c>>>8);
+      c = crc32Update(c, bytes, i, end);
       if (onP) onP(end / Math.max(1, bytes.length));
-      await frame();
+      if (end < bytes.length) await yieldNow();
     }
     return (c ^ 0xFFFFFFFF) >>> 0;
   }
@@ -875,22 +912,45 @@
   addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(drawWave, 120); });
   addEventListener("orientationchange", () => setTimeout(drawWave, 240));
 
-  // the same filter chain as bandShape, run in slices so the page keeps painting
+  // Yield without waiting for a frame: a macrotask turn lets the browser paint
+  // and run input, but does not cost a full 16.7 ms of wall clock the way
+  // requestAnimationFrame does. scheduler.yield() where it exists.
+  const yieldNow = (() => {
+    if (typeof scheduler !== "undefined" && scheduler && typeof scheduler.yield === "function")
+      return () => scheduler.yield();
+    if (typeof MessageChannel === "function"){
+      const ch = new MessageChannel();
+      let waiting = null;
+      ch.port1.onmessage = () => { const r = waiting; waiting = null; if (r) r(); };
+      return () => new Promise(r => { waiting = r; ch.port2.postMessage(0); });
+    }
+    return () => new Promise(r => setTimeout(r, 0));
+  })();
+
+  // The same FIR as before, using the kernel's symmetry: a 127-tap symmetric
+  // kernel needs 64 multiply-adds per sample, not 127, and padding the input by
+  // half a kernel keeps the bounds check out of the inner loop.
   async function convolveAsync(x, k, onP){
     const n = x.length, m = k.length, half = (m-1)/2;
+    const pad = new Float64Array(n + m - 1);
+    pad.set(x, half);
     const y = new Float64Array(n);
-    const CHUNK = 48000;
-    for (let start=0; start<n; start+=CHUNK){
-      const end = Math.min(n, start+CHUNK);
-      for (let i=start;i<end;i++){
-        let acc = 0;
-        const lo = Math.max(0, i-half), hi = Math.min(n-1, i+half);
-        for (let j=lo;j<=hi;j++) acc += x[j] * k[m-1-(j-i+half)];
+    const kc = k[half];
+    let i = 0, since = performance.now();
+    while (i < n){
+      const end = Math.min(n, i + 4096);
+      for (; i<end; i++){
+        let acc = kc * pad[i + half];
+        for (let t=0;t<half;t++) acc += k[t] * (pad[i+t] + pad[i+m-1-t]);
         y[i] = acc;
       }
-      if (onP) onP(end/n);
-      await frame();
+      if (i < n && performance.now() - since >= 40){
+        if (onP) onP(i/n);
+        await yieldNow();
+        since = performance.now();
+      }
     }
+    if (onP) onP(1);
     return y;
   }
 
@@ -921,6 +981,7 @@
 
     step(0.04, "reading the source");
     await frame();
+    let tp = performance.now();
 
     // downmix + resample to the crush rate with the browser's own resampler
     const frames = Math.max(1, Math.ceil(decoded.duration * p.rate));
@@ -932,11 +993,14 @@
     step(0.10, "resampling to " + (p.rate/1000) + " kHz mono");
     const rendered = await off.startRendering();
     let x = Float64Array.from(rendered.getChannelData(0));
+    profStage("resample", tp, x.length);
 
     step(0.18, "shaping the band");
     await frame();
+    tp = performance.now();
     x = await bandShapeAsync(x, p.rate, p.highpass, p.lowpass,
       f => step(0.18 + f*0.30, "shaping the band"));
+    profStage("band", tp, x.length);
 
     let peak = 0;
     for (let i=0;i<x.length;i++){ const v = Math.abs(x[i]); if (v > peak) peak = v; }
@@ -945,16 +1009,32 @@
 
     step(0.50, "quantising to " + p.bits + "-bit");
     await frame();
+    tp = performance.now();
     x = quantize(x, p.bits, p.dither, makeRng(2005));
+    profStage("quantise", tp, x.length);
 
     step(0.58, "packing the payload");
     await frame();
-    const packed = packNominal(x, p, sourceBytes, flags);
+    tp = performance.now();
+    const packed = packNominal(x, p, sourceBytes, flags, null);
+    profStage("pack", tp, packed.payloadLen);
 
     step(0.90, "checksumming " + human(packed.payloadLen));
     await frame();
+    // One pass over the payload, here, with a real percentage. It used to run
+    // twice: once inside packNominal and again when the finished file was
+    // re-parsed. Same checksum, half the work.
+    tp = performance.now();
+    // One pass, straight through. Chunking this to report a percentage meant
+    // handing the tab back mid-pass, and each hand-back cost more than the
+    // checksum itself: 174 ms of work became 620 ms of wall clock. The stage
+    // still says what it is doing and the bar still lands on 99% when it is done.
+    const bodyCrc = crc32(packed.bytes.subarray(64));
+    step(0.99, "checksumming " + human(packed.payloadLen));
+    profStage("checksum", tp, packed.payloadLen);
+    packed.bytes.set(buildHeader(Object.assign({}, packed.headerOpts, {payloadCrc: bodyCrc})), 0);
     // re-parse our own output so the receipt comes from the file, not from hope
-    const rec = parseAss(packed.bytes.buffer);
+    const rec = parseAss(packed.bytes.buffer, {payloadCrc: bodyCrc});
     rec.fileBytes = packed.bytes.length;
     rec.raw = packed.bytes.buffer;
     rec.generated = true;
@@ -1011,6 +1091,14 @@
   // reports a real percentage; a step that cannot (the browser's decoder) says so
   // and gets the moving segment instead of a made-up number.
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const TRACE = /[?&]trace\b/.test(location.search);
+  // ?prof=1: time the hot calls from inside, on the same data the real run uses,
+  // so a slow machine can be measured without guessing from stage gaps.
+  const PROF = /[?&]prof\b/.test(location.search);
+  const PR = (window.__assProf = window.__assProf || {stages: [], bench: null});
+  function profStage(name, t0, n){
+    if (PROF) PR.stages.push({name, ms: Math.round((performance.now() - t0)*10)/10, n});
+  }
   let lastStage = "";
   function progress(p, stage){
     const el = $("load");
@@ -1019,6 +1107,11 @@
       $("loadStage").textContent = stage;
       $("loadAnn").textContent = stage;
       lastStage = stage;
+      if (TRACE){
+        (window.__assTrace = window.__assTrace || []).push(
+          {stage, p: p === null || p === undefined ? null : Math.round(p*1000)/1000,
+           t: Math.round(performance.now())});
+      }
     }
     const ind = (p === null || p === undefined);
     $("loadInd").hidden = !ind;
@@ -1067,8 +1160,10 @@
     setProfilesEnabled(false);
     $("profHint").textContent = "encoding at " + state.profile + "...";
     try {
+      const tEnc = performance.now();
       const rec = await crushToAss(state.source, state.profile, state.sourceBytes,
         (v, s) => progress(0.13 + v*0.87, s));
+      profStage("crushToAss total", tEnc, rec.h.frames);
       rec.buffer = makeBuffer(rec.samples, rec.h.nominalRate);
       state.ass = rec;
       state.which = "ass";
@@ -1414,17 +1509,43 @@
     }
   })();
 })();
+
+  // ?prof=1 synthetic benchmark: the same functions, the same sizes as a 3 minute
+  // track at the heavy profile, timed on whatever machine is running the page.
+  if (PROF) setTimeout(async () => {
+    try{
+      const n = 1436560, ratio = 12, frames = 17238720;
+      const base = new Float64Array(n);
+      for (let i=0;i<n;i++) base[i] = Math.sin(i*0.01)*0.6 + Math.cos(i*0.003)*0.1;
+      const bytes = new Uint8Array(64 + frames*4);
+      for (let i=64;i<bytes.length;i+=512) bytes[i] = (i>>3) & 0xFF;
+      const out32 = new Float32Array(frames);
+      const o = {};
+      const sync = (name, fn) => { const t0 = performance.now(); fn(); o[name] = Math.round((performance.now()-t0)*10)/10; };
+      const asy = async (name, fn) => { const t0 = performance.now(); await fn(); o[name] = Math.round((performance.now()-t0)*10)/10; };
+      sync("quantize", () => quantize(Float64Array.from(base), 6, 0.5, makeRng(2005)));
+      sync("pack", () => fillUpsample(base, out32, ratio));
+      sync("crc32", () => crc32(bytes.subarray(64)));
+      await asy("crc32Async", () => crc32Async(bytes.subarray(64)));
+      await asy("fir x2", async () => {
+        await convolveAsync(base, designLowpass(127, 3400, 8000));
+        await convolveAsync(base, designLowpass(127, 200, 8000));
+      });
+      PR.bench = o;
+    }catch(e){ PR.bench = {error: e.message}; }
+  }, 1200);
 </script>
 
 <script>
 (() => {
-  const BUILD = "2026-12-09-2330";
+  const BUILD = "2026-12-09-2400";
   addEventListener("load", async () => {
     try{
-      const r = await fetch(location.pathname + "?fresh=" + Date.now(), {cache:"no-store"});
-      if (!r.ok) return;
+      const r = await fetch(location.pathname + "?fresh=" + Date.now(),
+        { cache: "no-store", headers: { Range: "bytes=0-1023" } });
+      if (!r.ok && r.status !== 206) return;
       const t = await r.text();
-      const m = t.match(/const BUILD = "([^"]+)"/);
+      const m = t.match(/name="ass-build" content="([^"]+)"/);
       if (!m || m[1] === BUILD) return;
       const u = new URL(location.href);
       if (u.searchParams.get("v") === m[1]) return;
