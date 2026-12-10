@@ -108,6 +108,16 @@ writes the same signal out as an mp3 at the rate, and no wider bitrate, than the
 [lamejs](https://github.com/zhuker/lamejs) 1.2.1 (LGPL-3.0), vendored at
 `player/lame.min.js`; without it the page works the same, minus that button.
 
+A **static** slider sits under that button. The player never plays the `.ass` at
+its own rate: it plays the 96 kHz payload, which is the 8 kHz samples joined by
+straight lines, and linear interpolation is itself a filter, `sinc^2(f/rate)`,
+−1.8 dB at 2 kHz and −6.4 dB at 3.5. The top octave is where the dither lives,
+so the player never plays it, and the mp3 was coding it at full level: 2.4 dB
+above the player at 2-3 kHz and 5.4 dB at 3-4 kHz in the gaps, which is audible
+hiss. The slider applies that same rolloff before encoding, from 0 (the raw
+band, what the first version did) to 100 (exactly what the player plays, the
+default).
+
 It parses and checksums the header itself, so it rejects a corrupt file the same
 way the CLI does. Drop the original alongside the encode and it A/Bs them.
 

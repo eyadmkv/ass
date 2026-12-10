@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0a0a0c">
-<meta name="ass-build" content="2026-12-10-2200">
+<meta name="ass-build" content="2026-12-10-2230">
 <title>.ass player</title>
 <style>
   /* One surface for the whole player, hairlines inside it, one accent used as a
@@ -205,6 +205,29 @@
     .row2 .dl{flex:1 1 0}
   }
 
+  /* ---- mp3 static ---- */
+  .mp3row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;
+    gap:var(--s3);padding:var(--s3) var(--s4) var(--s4);border-top:1px solid var(--rule)}
+  .mp3row[hidden]{display:none}
+  .mp3row label{font-size:var(--fs-12);color:var(--ink-3);letter-spacing:.08em;
+    text-transform:uppercase}
+  .mp3row output{font-family:var(--font-mono);font-size:var(--fs-12);
+    font-variant-numeric:tabular-nums;color:var(--ink-2);min-width:4.4em;text-align:right}
+  .mp3row input[type=range]{appearance:none;-webkit-appearance:none;width:100%;
+    height:var(--tap);margin:0;background:transparent;cursor:pointer;touch-action:pan-y}
+  .mp3row input[type=range]::-webkit-slider-runnable-track{height:2px;
+    background:var(--rule-2);border-radius:2px}
+  .mp3row input[type=range]::-moz-range-track{height:2px;background:var(--rule-2);
+    border-radius:2px}
+  .mp3row input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;
+    width:18px;height:18px;margin-top:-8px;border:0;border-radius:50%;background:var(--accent)}
+  .mp3row input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;
+    border-radius:50%;background:var(--accent)}
+  .mp3row input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .mp3note{grid-column:1/-1;margin:0;color:var(--ink-3);font-size:var(--fs-12);
+    line-height:1.5}
+  .mp3note b{color:var(--ink-2);font-weight:600}
+
   /* ---- profiles ---- */
   .profrow{display:flex;align-items:center;gap:var(--s3);
     padding:var(--s3) var(--s4) var(--s4);border-top:1px solid var(--rule)}
@@ -361,6 +384,19 @@
           Download .mp3
         </button>
       </div>
+    </div>
+
+    <div class="mp3row" id="mp3row" hidden>
+      <label for="mp3Static">static</label>
+      <input type="range" id="mp3Static" min="0" max="100" step="5" value="100"
+        aria-describedby="mp3Note">
+      <output id="mp3StaticOut" for="mp3Static">&minus;6.4 dB</output>
+      <p class="mp3note" id="mp3Note">The player never plays the <b>.ass</b> at its own
+        rate: it plays the 96 kHz payload, straight lines between the samples, and that
+        joins them with a rolloff of its own, <b>&minus;6 dB at 3.5 kHz</b>. The mp3 was
+        coding that top octave at full level, 2 to 5 dB above what the player plays, and
+        the top octave is where the dither lives. 100 is what the player sounds like,
+        0 is what the mp3 did before.</p>
     </div>
 
     <div class="profrow">
@@ -791,6 +827,18 @@
     // rec.samples is the payload at the nominal rate; the crunch rate is where
     // the signal actually lives, and that is what the mp3 is cut at
     src = resampleTo(src, h.nominalRate, plan.rate);
+    const mix = staticAmt();
+    if (mix > 0){
+      // what the player's own playback does to it, so the mp3 stops adding hiss
+      const shaped = interpShape(src);
+      if (mix >= 1) src = shaped;
+      else {
+        const out = new Float32Array(src.length);
+        for (let i=0;i<src.length;i++) out[i] = src[i] + mix*(shaped[i] - src[i]);
+        src = out;
+      }
+      onP(0.08, "mp3: " + what);
+    }
     const pcm = new Int16Array(src.length);
     for (let i=0;i<src.length;i++){
       const v = src[i];
@@ -818,6 +866,52 @@
     return {blob: new Blob(parts, {type:"audio/mpeg"}), plan};
   }
 
+  // ---- static ----
+  // The .ass holds 8 kHz samples; the player plays the 96 kHz payload, which is
+  // those samples joined by straight lines. Linear interpolation is itself a
+  // filter, sinc^2(f/rate): -0.4 dB at 1 kHz, -1.8 at 2, -4.2 at 3, -6.4 at 3.5.
+  // That is the sound he knows, and it is why the .ass does not hiss: the top
+  // octave is dither, and the player never plays it. The mp3 coded that octave at
+  // full level, 2.4 dB louder than the player at 2-3 kHz and 5.4 dB at 3-4 kHz,
+  // measured in the gaps where nothing masks it. That is the static.
+  // This is the same filter sampled back down to the crunch rate: 23 taps.
+  const INTERP = [0.0002,-0.0011,0.0016,-0.0028,0.0043,-0.0061,0.0081,-0.0106,
+                  0.0145,-0.0248,0.1113,0.7616,0.1712,-0.0415,0.0239,-0.0163,
+                  0.0116,-0.0081,0.0054,-0.0033,0.0019,-0.0012,0.0002];
+
+  function interpShape(x){
+    const k = INTERP, half = (k.length - 1) >> 1, n = x.length;
+    const y = new Float32Array(n);
+    for (let i=0;i<n;i++){
+      let acc = 0;
+      for (let t=0;t<k.length;t++){
+        const j = i + t - half;
+        if (j >= 0 && j < n) acc += k[t]*x[j];
+      }
+      y[i] = acc;
+    }
+    return y;
+  }
+
+  const STATIC_KEY = "ass.mp3.static";
+  const staticAmt = () => {
+    const el = $("mp3Static");
+    return Math.max(0, Math.min(1, (parseFloat(el.value) || 0)/100));
+  };
+  // what the top octave loses at this setting, from the filter's -6.4 dB at 3.5 kHz
+  const staticDb = m => 20*Math.log10(Math.max(1e-3, 1 + m*(Math.pow(10, -6.4/20) - 1)));
+
+  function showStatic(){
+    const m = staticAmt();
+    const db = staticDb(m);
+    $("mp3StaticOut").textContent = db > -0.05 ? "0 dB" :
+      (db.toFixed(1) + " dB").replace("-", "\u2212");
+    $("mp3Static").setAttribute("aria-valuetext",
+      db > -0.05 ? "no filter, the full 8 kHz band" :
+      (Math.abs(db).toFixed(1) + " dB off the top, above about 3 kHz"));
+    try { localStorage.setItem(STATIC_KEY, String(m)); } catch(e){}
+  }
+
   function mp3FileName(rec){
     const base = (state.sourceName || "audio").replace(/\.[^.]+$/, "");
     return base + (rec.generated ? "_" + state.profile : "") + ".mp3";
@@ -825,6 +919,7 @@
 
   function setMp3Button(rec){
     const b = $("downloadMp3");
+    $("mp3row").hidden = !rec;
     if (!rec){ b.hidden = true; b.disabled = false; return; }
     const plan = mp3Plan(rec.h);
     b.title = "mp3 at " + (plan.rate/1000) + " kHz mono, " + plan.kbps +
@@ -844,16 +939,21 @@
       a.href = url; a.download = name;
       document.body.appendChild(a); a.click(); a.remove();
     };
-    if (rec.mp3Url){ save(rec.mp3Url); return; }
+    const mix = staticAmt();
+    if (rec.mp3Url && rec.mp3Mix === mix){ save(rec.mp3Url); return; }
     mp3Busy = true;
     b.disabled = true;
     $("deck").classList.add("busy");
     try {
       const {blob, plan} = await encodeMp3(rec, (v, st) => progress(v, st));
       rec.mp3Url = URL.createObjectURL(blob);
+      rec.mp3Mix = mix;
       rec.mp3Name = name;
+      const db = staticDb(mix);
       $("profHint").textContent = "mp3 written: " + (plan.rate/1000) + " kHz mono, " +
-        plan.kbps + " kbps, " + human(blob.size) + ". Nothing added back.";
+        plan.kbps + " kbps, " + human(blob.size) + (db > -0.05 ? ", full band." :
+        ", " + (db.toFixed(1) + " dB").replace("-", "\u2212") +
+        " off the top, the same as the player plays.");
       save(rec.mp3Url);
     } catch(e){
       $("err").textContent = "could not write the mp3: " + e.message;
@@ -1677,6 +1777,7 @@
 
   $("play").onclick = () => { state.playing ? stop() : play(); };
   $("downloadMp3").onclick = () => writeMp3();
+  $("mp3Static").addEventListener("input", showStatic);
 
   $("srcAss").onclick = () => {
     if (state.which === "ass") return;
@@ -1704,6 +1805,12 @@
   drop.addEventListener("drop", e => {
     const f = e.dataTransfer.files[0]; if (f) loadFile(f);
   });
+
+  try {
+    const saved = localStorage.getItem(STATIC_KEY);
+    if (saved !== null) $("mp3Static").value = String(Math.round(parseFloat(saved)*100));
+  } catch(e){}
+  showStatic();
 
   setProfile("heavy", false);
   drawWave();
@@ -1796,7 +1903,7 @@
 
 <script>
 (() => {
-  const BUILD = "2026-12-10-2200";
+  const BUILD = "2026-12-10-2230";
   addEventListener("load", async () => {
     try{
       const r = await fetch(location.pathname + "?fresh=" + Date.now(),
