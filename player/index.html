@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0a0a0c">
-<meta name="ass-build" content="2026-12-10-2250">
+<meta name="ass-build" content="2026-12-10-2320">
 <title>.ass player</title>
 <style>
   /* One surface for the whole player, hairlines inside it, one accent used as a
@@ -1540,6 +1540,12 @@
   async function runEncode(opts){
     opts = opts || {};
     if (busy || !state.source) return;
+    // Switching profile mid-play used to leave the old buffer running under the
+    // new one for the whole encode, then start a second on top of it. Stop the
+    // transport first, keep the place, and play the new encode from there.
+    const wasPlaying = opts.wasPlaying === undefined ? state.playing : opts.wasPlaying;
+    if (state.playing) stop();
+    const startAt = opts.at === undefined ? state.offset : opts.at;
     busy = true;
     $("deck").classList.add("busy");
     $("play").disabled = true;
@@ -1555,7 +1561,7 @@
       loadedProfile = state.profile;
       state.which = "ass";
       state.dur = rec.buffer.duration;
-      state.offset = Math.min(opts.at || 0, rec.buffer.duration);
+      state.offset = Math.min(startAt || 0, rec.buffer.duration);
       state.env = null; state.envKey = "";
       syncSource();
       showReceipt(rec);
@@ -1567,7 +1573,7 @@
       setDownload(rec);
       setMp3Button(rec);
       cachePut(state.profile, rec);
-      if (opts.wasPlaying) play();
+      if (wasPlaying) play();
       $("profHint").textContent = "playing the " + profileLabel(rec.h) +
         " encode. The next profile is being prepared in the background.";
     } catch(e){
@@ -1727,6 +1733,12 @@
   function play(){
     const buf = currentBuffer();
     if (!buf) return;
+    // one transport, one node: a second play() while something is already
+    // running used to start a second buffer under it, which is two tracks at once
+    if (state.node){
+      try { state.node.onended = null; state.node.stop(); } catch(e){}
+      state.node = null;
+    }
     const c = audio();
     if (c.state === "suspended") c.resume();
     if (state.offset >= buf.duration) state.offset = 0;
@@ -1960,7 +1972,7 @@
 
 <script>
 (() => {
-  const BUILD = "2026-12-10-2250";
+  const BUILD = "2026-12-10-2320";
   addEventListener("load", async () => {
     try{
       const r = await fetch(location.pathname + "?fresh=" + Date.now(),
