@@ -94,13 +94,19 @@ add up. The full layout and the degradation chain are in [SPEC.md](SPEC.md).
 **Live at <https://eyadmkv.github.io/ass/player/>** — open it on a phone, drop a
 file on it, hear all four profiles.
 
-`player/index.html` is a single-file web player with a built-in encoder. Drop a
+`player/index.html` is a web player with a built-in encoder (one HTML file, plus
+`player/lame.min.js`, the mp3 encoder it loads only when you ask for an mp3). Drop a
 `.ass` file on it and it plays. Drop a normal audio file (mp3, wav, flac) and it
 crushes it right there in the browser, so you can hear all four profiles without
 touching the command line. Nothing is uploaded and there is no server side: the
 file is read, checked and encoded in the page, and the only thing that crosses the
 network is the page itself. Switching profile re-encodes instantly, and the
-**Download .ass** button gives you the real file to keep.
+**Download .ass** button gives you the real file to keep, and **Download .mp3**
+writes the same signal out as an mp3 at the rate, and no wider bitrate, than the
+`.ass` already holds: 8 kHz / 48 kbps for heavy, 11 kHz / 64 kbps for mild, never
+192 kbps of upsampled nothing. The mp3 encoder is
+[lamejs](https://github.com/zhuker/lamejs) 1.2.1 (LGPL-3.0), vendored at
+`player/lame.min.js`; without it the page works the same, minus that button.
 
 It parses and checksums the header itself, so it rejects a corrupt file the same
 way the CLI does. Drop the original alongside the encode and it A/Bs them.

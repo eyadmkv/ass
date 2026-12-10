@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0a0a0c">
-<meta name="ass-build" content="2026-12-09-2400">
+<meta name="ass-build" content="2026-12-10-2200">
 <title>.ass player</title>
 <style>
   /* One surface for the whole player, hairlines inside it, one accent used as a
@@ -176,7 +176,8 @@
   .seg button.on{background:var(--surface-3);color:var(--ink)}
   .seg button:disabled{opacity:.4;cursor:not-allowed}
 
-  a.dl{
+  .dl{
+    appearance:none;font:inherit;cursor:pointer;
     flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
     gap:var(--s2);min-height:var(--tap);padding:0 var(--s3);
     border-radius:var(--r);border:1px solid var(--rule-2);background:transparent;
@@ -185,21 +186,23 @@
     transition:background var(--t-press) var(--ease),border-color var(--t-press) var(--ease),
       color var(--t-press) var(--ease);
   }
-  a.dl svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;
+  .dl svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;
     stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
-  a.dl:hover{border-color:var(--accent);color:var(--accent)}
-  a.dl:active{background:var(--surface-2)}
-  a.dl[hidden]{display:none}
+  .dl:hover{border-color:var(--accent);color:var(--accent)}
+  .dl:active{background:var(--surface-2)}
+  .dl[hidden]{display:none}
+  .dl:disabled{opacity:.45;cursor:progress}
 
-  /* one row on a wide screen; on a phone the two secondary controls take a
-     second line of their own, at equal width and the same height, so the
-     download is not a half-height leftover beside the transport */
+  /* one row on a wide screen; on a phone the secondary controls take lines of
+     their own, at equal width and the same height. Two formats to download is
+     one label too many for a 360-wide row, so the segment gets the first line
+     and the two downloads share the second. */
   .row2{display:contents}
   @media(max-width:559px){
-    .row2{display:flex;gap:var(--s3);flex:1 1 100%;order:3}
-    .row2 .seg{flex:1 1 0;display:flex}
+    .row2{display:flex;flex-wrap:wrap;gap:var(--s3);flex:1 1 100%;order:3}
+    .row2 .seg{flex:1 1 100%;display:flex}
     .row2 .seg button{flex:1 1 0}
-    .row2 a.dl{flex:1 1 0}
+    .row2 .dl{flex:1 1 0}
   }
 
   /* ---- profiles ---- */
@@ -301,8 +304,9 @@
   <header class="masthead">
     <h1>ass<span>.player</span></h1>
     <p class="lede">Drop a <b>.ass</b> to hear it, or an <b>mp3</b>, <b>wav</b>
-      or <b>flac</b> to crush it here. Nothing is uploaded: the file never leaves
-      this tab.</p>
+      or <b>flac</b> to crush it here. Any <b>.ass</b> comes back out as an
+      <b>mp3</b> at the quality it already has. Nothing is uploaded: the file
+      never leaves this tab.</p>
   </header>
 
   <label class="drop" id="dropFile">
@@ -352,6 +356,10 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4"/><path d="M4 19h16"/></svg>
           Download .ass
         </a>
+        <button class="dl" id="downloadMp3" type="button" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4"/><path d="M4 19h16"/></svg>
+          Download .mp3
+        </button>
       </div>
     </div>
 
@@ -378,6 +386,7 @@
       <tr><td>duration</td><td id="rDur">&mdash;</td></tr>
       <tr><td>payload</td><td id="rPay">&mdash;</td></tr>
       <tr><td>upsampling</td><td id="rUp">&mdash;</td></tr>
+      <tr><td>mp3 out</td><td id="rMp3">&mdash;</td></tr>
       <tr><td>version</td><td id="rVer">&mdash;</td></tr>
     </table>
     <p class="note" id="profHint">Drop an audio file to encode it at the selected profile.</p>
@@ -385,10 +394,12 @@
 
   <footer class="foot">
     encoded with <code id="footCmd">python3 ass.py encode in.mp3 out.ass --profile mild</code><br>
-    decoded with <code>python3 ass.py decode out.ass out.wav</code>
+    decoded with <code>python3 ass.py decode out.ass out.wav</code><br>
+    or out as <code>python3 ass.py decode out.ass out.mp3</code>
   </footer>
 </main>
 
+<script src="lame.min.js"></script>
 <script>
 (() => {
   const MAGIC = [0x89,0x41,0x53,0x53,0x0d,0x0a,0x1a,0x0a];
@@ -726,6 +737,134 @@
     return "custom";
   }
 
+  // ---- mp3 out ----
+  // The .ass holds one mono signal at crunchRate and crunchBits. The mp3 is cut
+  // at that same rate and no wider than the bits the file already carries, so
+  // nothing is added back: heavy (8 kHz, 6-bit = 48 kbit/s of signal) leaves as a
+  // 48 kbps 8 kHz mp3, mild as 64 kbps, the top rate MPEG-2 allows at 11 kHz.
+  // A rate MP3 cannot carry is rounded down, never up.
+  const MP3_RATES = [8000,11025,12000,16000,22050,24000,32000,44100,48000];
+  const MP3_KBPS_LO = [8,16,24,32,40,48,56,64];      // MPEG-2 / 2.5, 8-24 kHz
+  const MP3_KBPS_HI = [32,40,48,56,64,80,96,112,128,160,192,224,256,320];
+
+  function mp3Plan(h){
+    let rate = MP3_RATES[0];
+    for (const r of MP3_RATES) if (r <= h.crunchRate) rate = r;
+    const table = rate <= 24000 ? MP3_KBPS_LO : MP3_KBPS_HI;
+    const held = h.crunchRate * h.crunchBits;        // bits per second already in the file
+    let kbps = table[0];
+    for (const k of table) if (k*1000 <= held) kbps = k;
+    return {rate, kbps};
+  }
+
+  function resampleTo(x, srcRate, dstRate){
+    if (srcRate === dstRate) return x;
+    const ratio = dstRate / srcRate;
+    const n = Math.max(1, Math.round(x.length * ratio));
+    const y = new Float32Array(n);
+    const last = x.length - 1;
+    for (let i=0;i<n;i++){
+      const p = i / ratio, i0 = Math.floor(p), f = p - i0;
+      const a = x[i0 > last ? last : i0];
+      const b = x[i0+1 > last ? last : i0+1];
+      y[i] = a + (b - a)*f;
+    }
+    return y;
+  }
+
+  // The payload was written by interpolating the crunch-rate signal up to the
+  // nominal rate, so reading it back down at the crunch rate returns the
+  // quantised samples themselves, not a second generation of them.
+  async function encodeMp3(rec, onP){
+    if (typeof lamejs === "undefined" || !lamejs.Mp3Encoder)
+      throw new Error("the mp3 encoder did not load (player/lame.min.js)");
+    const h = rec.h, plan = mp3Plan(h);
+    const what = (plan.rate/1000) + " kHz, " + plan.kbps + " kbps";
+    onP(0.02, "mp3: " + what);
+    await frame();
+    let src = rec.samples;
+    if (plan.rate < h.crunchRate){
+      // a rate MP3 cannot carry: band-limit before dropping samples, or it aliases
+      src = await convolveAsync(Float64Array.from(src),
+        designLowpass(127, plan.rate*0.45, h.crunchRate));
+    }
+    // rec.samples is the payload at the nominal rate; the crunch rate is where
+    // the signal actually lives, and that is what the mp3 is cut at
+    src = resampleTo(src, h.nominalRate, plan.rate);
+    const pcm = new Int16Array(src.length);
+    for (let i=0;i<src.length;i++){
+      const v = src[i];
+      pcm[i] = Math.round((v > 1 ? 1 : v < -1 ? -1 : v) * 32767);
+    }
+    onP(0.10, "mp3: encoding " + what);
+    await frame();
+    const enc = new lamejs.Mp3Encoder(1, plan.rate, plan.kbps);
+    const parts = [];
+    const BLOCK = 1152 * 20;
+    let since = performance.now();
+    for (let i=0;i<pcm.length;i+=BLOCK){
+      const out = enc.encodeBuffer(pcm.subarray(i, Math.min(pcm.length, i + BLOCK)));
+      // copy: lamejs hands back a view of a buffer it is about to write over
+      if (out.length) parts.push(new Int8Array(out));
+      if (performance.now() - since >= 40){
+        onP(0.10 + 0.88*(i/Math.max(1, pcm.length)), "mp3: encoding " + what);
+        await yieldNow();
+        since = performance.now();
+      }
+    }
+    const tail = enc.flush();
+    if (tail.length) parts.push(new Int8Array(tail));
+    onP(1, "mp3: done");
+    return {blob: new Blob(parts, {type:"audio/mpeg"}), plan};
+  }
+
+  function mp3FileName(rec){
+    const base = (state.sourceName || "audio").replace(/\.[^.]+$/, "");
+    return base + (rec.generated ? "_" + state.profile : "") + ".mp3";
+  }
+
+  function setMp3Button(rec){
+    const b = $("downloadMp3");
+    if (!rec){ b.hidden = true; b.disabled = false; return; }
+    const plan = mp3Plan(rec.h);
+    b.title = "mp3 at " + (plan.rate/1000) + " kHz mono, " + plan.kbps +
+      " kbps: the same signal, nothing added back";
+    b.disabled = false;
+    b.hidden = false;
+  }
+
+  let mp3Busy = false;
+  async function writeMp3(){
+    const rec = state.ass;
+    if (!rec || mp3Busy) return;
+    const b = $("downloadMp3");
+    const name = mp3FileName(rec);
+    const save = url => {
+      const a = document.createElement("a");
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+    };
+    if (rec.mp3Url){ save(rec.mp3Url); return; }
+    mp3Busy = true;
+    b.disabled = true;
+    $("deck").classList.add("busy");
+    try {
+      const {blob, plan} = await encodeMp3(rec, (v, st) => progress(v, st));
+      rec.mp3Url = URL.createObjectURL(blob);
+      rec.mp3Name = name;
+      $("profHint").textContent = "mp3 written: " + (plan.rate/1000) + " kHz mono, " +
+        plan.kbps + " kbps, " + human(blob.size) + ". Nothing added back.";
+      save(rec.mp3Url);
+    } catch(e){
+      $("err").textContent = "could not write the mp3: " + e.message;
+    } finally {
+      mp3Busy = false;
+      b.disabled = false;
+      $("deck").classList.remove("busy");
+      progressOff();
+    }
+  }
+
   // ---- state ----
   const state = {
     ass:null,          // parsed .ass (loaded or encoded here)
@@ -1056,6 +1195,8 @@
     $("rDur").textContent = mmss(h.frames / h.nominalRate);
     $("rPay").textContent = human(h.payloadLen) + " (" + h.frames.toLocaleString() + " frames)";
     $("rUp").textContent = UPS[h.upsample] || ("mode " + h.upsample);
+    const mp = mp3Plan(h);
+    $("rMp3").textContent = (mp.rate/1000) + " kHz mono, " + mp.kbps + " kbps";
     $("rVer").textContent = "v" + h.version + ", " + h.channels + " ch";
     $("fileCrc").textContent = "checksums ok";
     $("fileCrc").className = "chip ok";
@@ -1134,6 +1275,7 @@
     drawWave();
     setClock(state.offset);
     setDownload(rec);
+    setMp3Button(rec);
     cachePut(name, rec);
     $("profHint").textContent = "playing the " + name + " encode from " + mmss(state.offset) +
       ". Switching profiles keeps your place.";
@@ -1288,6 +1430,7 @@
       $("srcAss").disabled = false;
       $("srcOrig").disabled = !state.source;
       setDownload(rec);
+      setMp3Button(rec);
       cachePut(state.profile, rec);
       if (opts.wasPlaying) play();
       $("profHint").textContent = "playing the " + state.profile +
@@ -1313,12 +1456,14 @@
     state.env = null; state.envKey = "";
     $("play").disabled = true;
     $("download").hidden = true;
+    setMp3Button(null);
     setClock(0);
     drawWave();
   }
 
   async function loadFile(file){
     $("err").textContent = "";
+    state.sourceName = file.name;
     $("fileName").textContent = file.name;
     $("fileSize").textContent = human(file.size);
     $("fileCrc").textContent = "checksum";
@@ -1363,6 +1508,7 @@
         $("srcAss").disabled = false;
         $("srcOrig").disabled = true;
         $("download").hidden = true;
+        setMp3Button(rec);
         setProfile(profileOf(rec.h), false);
         $("profHint").textContent = "this is already an .ass file. Drop the original " +
           "audio to re-encode it at another profile.";
@@ -1530,6 +1676,7 @@
   });
 
   $("play").onclick = () => { state.playing ? stop() : play(); };
+  $("downloadMp3").onclick = () => writeMp3();
 
   $("srcAss").onclick = () => {
     if (state.which === "ass") return;
@@ -1649,7 +1796,7 @@
 
 <script>
 (() => {
-  const BUILD = "2026-12-09-2400";
+  const BUILD = "2026-12-10-2200";
   addEventListener("load", async () => {
     try{
       const r = await fetch(location.pathname + "?fresh=" + Date.now(),
