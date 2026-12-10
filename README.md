@@ -108,6 +108,12 @@ writes the same signal out as an mp3 at the rate, and no wider bitrate, than the
 [lamejs](https://github.com/zhuker/lamejs) 1.2.1 (LGPL-3.0), vendored at
 `player/lame.min.js`; without it the page works the same, minus that button.
 
+A **bits** slider under the profiles is the amount of destruction on its own: the
+profile picks the rate and the band, the slider decides how coarse the samples
+are, 8-bit down to 4-bit, and the mp3 bitrate follows it (48 kbps at 6-bit,
+32 kbps at 4). Silence stays silent either way: the dither is half a bit, so a
+quiet passage still rounds to zero.
+
 A **static** slider sits under that button. The player never plays the `.ass` at
 its own rate: it plays the 96 kHz payload, which is the 8 kHz samples joined by
 straight lines, and linear interpolation is itself a filter, `sinc^2(f/rate)`,

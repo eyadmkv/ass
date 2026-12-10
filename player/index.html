@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0a0a0c">
-<meta name="ass-build" content="2026-12-10-2230">
+<meta name="ass-build" content="2026-12-10-2250">
 <title>.ass player</title>
 <style>
   /* One surface for the whole player, hairlines inside it, one accent used as a
@@ -206,27 +206,33 @@
   }
 
   /* ---- mp3 static ---- */
-  .mp3row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;
+  .mp3row,.bitsrow{display:grid;grid-template-columns:auto 1fr auto;align-items:center;
     gap:var(--s3);padding:var(--s3) var(--s4) var(--s4);border-top:1px solid var(--rule)}
   .mp3row[hidden]{display:none}
-  .mp3row label{font-size:var(--fs-12);color:var(--ink-3);letter-spacing:.08em;
-    text-transform:uppercase}
-  .mp3row output{font-family:var(--font-mono);font-size:var(--fs-12);
+  .mp3row label,.bitsrow label{font-size:var(--fs-12);color:var(--ink-3);
+    letter-spacing:.08em;text-transform:uppercase}
+  .mp3row output,.bitsrow output{font-family:var(--font-mono);font-size:var(--fs-12);
     font-variant-numeric:tabular-nums;color:var(--ink-2);min-width:4.4em;text-align:right}
-  .mp3row input[type=range]{appearance:none;-webkit-appearance:none;width:100%;
+  .mp3row input[type=range],.bitsrow input[type=range]{appearance:none;-webkit-appearance:none;width:100%;
     height:var(--tap);margin:0;background:transparent;cursor:pointer;touch-action:pan-y}
-  .mp3row input[type=range]::-webkit-slider-runnable-track{height:2px;
+  .mp3row input[type=range]::-webkit-slider-runnable-track,
+  .bitsrow input[type=range]::-webkit-slider-runnable-track{height:2px;
     background:var(--rule-2);border-radius:2px}
-  .mp3row input[type=range]::-moz-range-track{height:2px;background:var(--rule-2);
+  .mp3row input[type=range]::-moz-range-track,
+  .bitsrow input[type=range]::-moz-range-track{height:2px;background:var(--rule-2);
     border-radius:2px}
-  .mp3row input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;
+  .mp3row input[type=range]::-webkit-slider-thumb,
+  .bitsrow input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;
     width:18px;height:18px;margin-top:-8px;border:0;border-radius:50%;background:var(--accent)}
-  .mp3row input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;
+  .mp3row input[type=range]::-moz-range-thumb,
+  .bitsrow input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;
     border-radius:50%;background:var(--accent)}
-  .mp3row input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-  .mp3note{grid-column:1/-1;margin:0;color:var(--ink-3);font-size:var(--fs-12);
+  .mp3row input[type=range]:focus-visible,
+  .bitsrow input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .mp3note,.bitsnote{grid-column:1/-1;margin:0;color:var(--ink-3);font-size:var(--fs-12);
     line-height:1.5}
-  .mp3note b{color:var(--ink-2);font-weight:600}
+  .mp3note b,.bitsnote b{color:var(--ink-2);font-weight:600}
+  .bitsrow{border-top:1px solid var(--rule);padding:var(--s3) var(--s4) var(--s4)}
 
   /* ---- profiles ---- */
   .profrow{display:flex;align-items:center;gap:var(--s3);
@@ -392,11 +398,10 @@
         aria-describedby="mp3Note">
       <output id="mp3StaticOut" for="mp3Static">&minus;6.4 dB</output>
       <p class="mp3note" id="mp3Note">The player never plays the <b>.ass</b> at its own
-        rate: it plays the 96 kHz payload, straight lines between the samples, and that
-        joins them with a rolloff of its own, <b>&minus;6 dB at 3.5 kHz</b>. The mp3 was
-        coding that top octave at full level, 2 to 5 dB above what the player plays, and
-        the top octave is where the dither lives. 100 is what the player sounds like,
-        0 is what the mp3 did before.</p>
+        rate: it joins the samples with straight lines, and that is a
+        <b>&minus;6 dB filter at 3.5 kHz</b>. The mp3 was coding that top octave, where
+        the dither lives, at full level. 100 is what the player sounds like, 0 is what
+        the mp3 did before.</p>
     </div>
 
     <div class="profrow">
@@ -407,6 +412,16 @@
         <button class="prof" data-p="heavy" aria-pressed="false"><span class="pn">heavy</span><span class="pd">8k&middot;6b</span></button>
         <button class="prof" data-p="meltdown" aria-pressed="false"><span class="pn">meltdown</span><span class="pd">8k&middot;4b</span></button>
       </div>
+    </div>
+
+    <div class="bitsrow" id="bitsrow">
+      <label for="mp3Bits">bits</label>
+      <input type="range" id="mp3Bits" min="4" max="8" step="1" value="6"
+        aria-describedby="bitsNote">
+      <output id="bitsOut" for="mp3Bits">6-bit</output>
+      <p class="bitsnote" id="bitsNote">How coarse the samples get, on top of the
+        profile's rate and band: <b>8-bit</b> is a bad phone call, <b>4-bit</b> is a fax
+        remembering a song. Dither stays at half a bit, so silence stays silent.</p>
     </div>
   </section>
 
@@ -773,6 +788,19 @@
     return "custom";
   }
 
+  // a preset with the bits slider moved off it is still worth naming
+  function profileLabel(h){
+    const exact = profileOf(h);
+    if (exact !== "custom") return exact;
+    let best = null;
+    for (const [name,p] of Object.entries(PROFILES)){
+      if (p.rate !== h.crunchRate) continue;
+      if (!best || Math.abs(p.bits - h.crunchBits) < Math.abs(best[1] - h.crunchBits))
+        best = [name, p.bits];
+    }
+    return best ? best[0] + " at " + h.crunchBits + "-bit" : "custom";
+  }
+
   // ---- mp3 out ----
   // The .ass holds one mono signal at crunchRate and crunchBits. The mp3 is cut
   // at that same rate and no wider than the bits the file already carries, so
@@ -972,6 +1000,7 @@
     sourceBytes:0,
     sourceName:"",
     profile:"heavy",
+    bits:6,            // the crush depth, 4-8, set by the profile and then by the slider
     which:"ass",
     node:null, startedAt:0, offset:0, playing:false,
     dur:0,
@@ -1218,7 +1247,8 @@
   }
 
   async function crushToAss(decoded, profileName, sourceBytes, onP){
-    const p = PROFILES[profileName];
+    // the profile sets rate and band; the bits slider decides how coarse it gets
+    const p = Object.assign({}, PROFILES[profileName], {bits: state.bits});
     const step = (v, s) => { if (onP) onP(v, s); };
 
     step(0.04, "reading the source");
@@ -1287,7 +1317,7 @@
   // ---- ui ----
   function showReceipt(rec){
     const h = rec.h;
-    $("rProfile").textContent = profileOf(h) + (rec.generated ? " (encoded here)" : "");
+    $("rProfile").textContent = profileLabel(h) + (rec.generated ? " (encoded here)" : "");
     $("rNom").textContent = h.nominalRate.toLocaleString() + " Hz / " + h.nominalBits +
       "-bit " + CODECS[h.codecId].name;
     $("rCrunch").textContent = h.crunchRate.toLocaleString() + " Hz / " + h.crunchBits +
@@ -1421,6 +1451,11 @@
 
   function setProfile(name, reencode){
     state.profile = name;
+    if (PROFILES[name]){
+      state.bits = PROFILES[name].bits;
+      $("mp3Bits").value = String(state.bits);
+      $("bitsOut").textContent = state.bits + "-bit";
+    }
     document.querySelectorAll(".prof").forEach(b => {
       const on = b.dataset.p === name;
       b.classList.toggle("on", on);
@@ -1533,7 +1568,7 @@
       setMp3Button(rec);
       cachePut(state.profile, rec);
       if (opts.wasPlaying) play();
-      $("profHint").textContent = "playing the " + state.profile +
+      $("profHint").textContent = "playing the " + profileLabel(rec.h) +
         " encode. The next profile is being prepared in the background.";
     } catch(e){
       $("profHint").textContent = "";
@@ -1610,6 +1645,11 @@
         $("download").hidden = true;
         setMp3Button(rec);
         setProfile(profileOf(rec.h), false);
+        if (profileOf(rec.h) === "custom"){
+          state.bits = rec.h.crunchBits;
+          $("mp3Bits").value = String(state.bits);
+          $("bitsOut").textContent = state.bits + "-bit";
+        }
         $("profHint").textContent = "this is already an .ass file. Drop the original " +
           "audio to re-encode it at another profile.";
         progress(1, "ready to play");
@@ -1779,6 +1819,23 @@
   $("downloadMp3").onclick = () => writeMp3();
   $("mp3Static").addEventListener("input", showStatic);
 
+  function showBits(){
+    const b = Math.round(parseFloat($("mp3Bits").value) || 6);
+    state.bits = b;
+    $("bitsOut").textContent = b + "-bit";
+    $("mp3Bits").setAttribute("aria-valuetext", b + " bit, " +
+      (b >= 8 ? "barely crushed" : b >= 6 ? "the usual crush" : "heavy"));
+  }
+  $("mp3Bits").addEventListener("input", showBits);
+  $("mp3Bits").addEventListener("change", () => {
+    showBits();
+    recCache.clear();          // every cached encode was made at the old depth
+    markProfiles();
+    // the profile name has not changed, only the depth, so re-encode rather than
+    // letting switchProfile decide the one it has is still good
+    if (state.source) runEncode({ at: state.offset, wasPlaying: state.playing });
+  });
+
   $("srcAss").onclick = () => {
     if (state.which === "ass") return;
     const was = state.playing; stop(); state.offset = 0; state.which = "ass";
@@ -1903,7 +1960,7 @@
 
 <script>
 (() => {
-  const BUILD = "2026-12-10-2230";
+  const BUILD = "2026-12-10-2250";
   addEventListener("load", async () => {
     try{
       const r = await fetch(location.pathname + "?fresh=" + Date.now(),
