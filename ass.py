@@ -64,6 +64,58 @@ PROFILES = {
 }
 
 
+# MP3 sample rates and the legal bitrates at each: MPEG-2 and 2.5 up to 24 kHz,
+# MPEG-1 above it.
+MP3_RATES = (8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000)
+MP3_KBPS_LO = (8, 16, 24, 32, 40, 48, 56, 64)
+MP3_KBPS_HI = (32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)
+
+# The player never plays an .ass at its own rate: it plays the nominal payload,
+# which is the crunch samples joined by straight lines, and linear interpolation
+# is itself a filter, sinc^2(f/rate), -1.8 dB at 2 kHz and -6.4 at 3.5. That is
+# the sound the format has, and it is why the top octave, where the dither
+# lives, is not audible there. This is that same filter sampled back down to the
+# crunch rate, 23 taps, so a decoded mp3 matches the player instead of carrying
+# the top octave at full level.
+INTERP_TAPS = (
+    0.0002, -0.0011, 0.0016, -0.0028, 0.0043, -0.0061, 0.0081, -0.0106,
+    0.0145, -0.0248, 0.1113, 0.7616, 0.1712, -0.0415, 0.0239, -0.0163,
+    0.0116, -0.0081, 0.0054, -0.0033, 0.0019, -0.0012, 0.0002,
+)
+
+
+def mp3_plan(h):
+    """The rate and bitrate an mp3 of this .ass should be cut at.
+
+    Same rule as the player: the highest rate MP3 can carry that is not above
+    the crunch rate (never up), and the highest legal bitrate that is not wider
+    than the file already holds (crunch rate x crunch bits)."""
+    rate = MP3_RATES[0]
+    for r in MP3_RATES:
+        if r <= h["crunch_rate"]:
+            rate = r
+    table = MP3_KBPS_LO if rate <= 24000 else MP3_KBPS_HI
+    held = h["crunch_rate"] * h["crunch_bits"]
+    kbps = table[0]
+    for k in table:
+        if k * 1000 <= held:
+            kbps = k
+    return rate, kbps
+
+
+def resample_linear(x, src_rate, dst_rate):
+    if src_rate == dst_rate:
+        return x
+    ratio = dst_rate / float(src_rate)
+    n = max(1, int(round(len(x) * ratio)))
+    pos = np.arange(n) * (src_rate / float(dst_rate))
+    i0 = np.floor(pos).astype(np.int64)
+    f = pos - i0
+    i0 = np.clip(i0, 0, len(x) - 1)
+    i1 = np.clip(i0 + 1, 0, len(x) - 1)
+    return (x[i0] + (x[i1] - x[i0]) * f).astype(np.float32)
+
+
 class AssError(Exception):
     pass
 
@@ -377,18 +429,31 @@ def cmd_decode(args):
         samples = np.frombuffer(body, dtype="<i2").astype(np.float32) / 32767.0
 
     ext = os.path.splitext(args.output)[1].lower()
+    out_rate, out_ch = h["nominal_rate"], h["channels"]
     if ext in (".wav", ".wave"):
         write_wav_float32(args.output, samples, h["nominal_rate"], h["channels"])
     else:
         with tempfile.TemporaryDirectory() as td:
             tmp = os.path.join(td, "out.wav")
-            write_wav_float32(tmp, samples, h["nominal_rate"], h["channels"])
             codec = {".mp3": "libmp3lame", ".flac": "flac", ".ogg": "libvorbis",
                      ".m4a": "aac", ".opus": "libopus"}.get(ext)
-            extra = ["-b:a", "192k"] if ext == ".mp3" else []
             if codec is None:
                 raise AssError("do not know how to write %s; use .wav, .mp3, .flac, "
                                ".ogg, .m4a or .opus" % (ext or "(no extension)"))
+            if ext == ".mp3":
+                # cut at the crunch rate, not at the 96 kHz the payload is stored
+                # at, and no wider than the file already holds: nothing added back
+                out_rate, kbps = mp3_plan(h)
+                mono = resample_linear(samples, h["nominal_rate"], out_rate)
+                if not args.mp3_raw:
+                    mono = np.convolve(mono, np.asarray(INTERP_TAPS, dtype=np.float64),
+                                       mode="same").astype(np.float32)
+                out_ch = 1
+                write_wav_float32(tmp, mono, out_rate, 1)
+                extra = ["-b:a", "%dk" % kbps, "-ar", str(out_rate), "-ac", "1"]
+            else:
+                write_wav_float32(tmp, samples, h["nominal_rate"], h["channels"])
+                extra = []
             proc = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y",
                                    "-i", tmp, "-c:a", codec] + extra + [args.output],
                                   capture_output=True)
@@ -398,8 +463,8 @@ def cmd_decode(args):
                                   proc.stderr.decode("utf-8", "replace").strip()[-400:]))
 
     print("wrote %s  (%s, %d Hz, %d ch, %s, %s)"
-          % (args.output, human(os.path.getsize(args.output)), h["nominal_rate"],
-             h["channels"], fmt_duration(h["frame_count"] / float(h["nominal_rate"])),
+          % (args.output, human(os.path.getsize(args.output)), out_rate,
+             out_ch, fmt_duration(h["frame_count"] / float(h["nominal_rate"])),
              UPSAMPLE_NAMES[h["upsample_mode"]]))
     return 0
 
@@ -472,7 +537,10 @@ def main(argv=None):
     d = sub.add_parser("decode", help=".ass -> wav/mp3/flac/ogg")
     d.add_argument("input")
     d.add_argument("output")
-    d.set_defaults(func=cmd_decode)
+    d.add_argument("--mp3-raw", action="store_true",
+                   help="write the mp3 at the full crunch band, without the "
+                        "player's own rolloff (the top octave will hiss)")
+    d.set_defaults(func=cmd_decode, mp3_raw=False)
 
     i = sub.add_parser("info", help="print the header of an .ass file")
     i.add_argument("input")

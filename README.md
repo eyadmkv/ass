@@ -58,7 +58,11 @@ python3 ass.py info   out.ass
 ```
 
 `decode` writes a 32-bit float WAV, or an mp3, flac, ogg, m4a or opus file if
-you give it that extension. `info` prints the header and the size receipt.
+you give it that extension. An mp3 is cut the way the player plays it: at the
+`.ass`'s own crunch rate, with the same `sinc^2` rolloff over the top octave,
+and no wider bitrate than the file already holds (11 kHz / 64 kbps for mild,
+8 kHz / 56 for normal, 48 for heavy, 32 for meltdown). `--mp3-raw` keeps the
+full band instead. `info` prints the header and the size receipt.
 
 ## What it reads
 
